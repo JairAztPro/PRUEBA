@@ -1,0 +1,1 @@
+Java 21: 3 comprobaciones correctas. Node 22: 4 pruebas correctas. Python: sintaxis correcta. Maven, Java 25 y Docker no disponibles; integración y despliegue pendientes.
