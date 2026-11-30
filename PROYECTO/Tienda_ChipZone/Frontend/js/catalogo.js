@@ -17,6 +17,9 @@ document.addEventListener("DOMContentLoaded", async () => {
   const sinResultados = document.querySelector("#sinResultados");
   const POR_PAGINA = 9;
   let paginaActual = 1;
+  const precioMinimo = document.querySelector("#precioMinimo");
+  const PASOS_PRECIO = 1000;
+  let precioPiso = 0;
   let precioTope = 1500;
   let marcas = [];
   const stock = document.querySelector("#stock");
@@ -64,7 +67,7 @@ document.addEventListener("DOMContentLoaded", async () => {
 
       // Filtros locales
       const marcaOK = !marcasActivas.length || marcasActivas.includes(marca);
-      const precioOK = precio <= Number(rango.value);
+      const precioOK = precio <= precioDesdeRango();
       const stockOK = !stock.checked || disponible;
 
       // Filtros globales (Búsqueda externa y Categorías)
@@ -122,6 +125,33 @@ document.addEventListener("DOMContentLoaded", async () => {
     aplicarFiltrosYOrden();
   }
 
+  // El rango usa escala logarítmica: la mitad de la barra cubre los precios bajos,
+  // donde están la mayoría de productos, en vez de quedar apretados al inicio.
+  function precioDesdeRango() {
+    if (!rango) return Infinity;
+    const posicion = Number(rango.value);
+    if (posicion >= PASOS_PRECIO) return precioTope;
+    const precio = precioPiso * Math.pow(precioTope / precioPiso, posicion / PASOS_PRECIO);
+    return redondearPrecio(precio);
+  }
+
+  function redondearPrecio(precio) {
+    const paso = precio < 500 ? 10 : precio < 2000 ? 50 : precio < 10000 ? 100 : 500;
+    return Math.round(precio / paso) * paso;
+  }
+
+  function formatoSoles(monto) {
+    return `S/ ${Math.round(monto).toLocaleString("es-PE")}`;
+  }
+
+  function mostrarPrecio() {
+    if (!rango || !valor) return;
+    const enTope = Number(rango.value) >= PASOS_PRECIO;
+    const texto = enTope ? "Sin límite" : `Hasta ${formatoSoles(precioDesdeRango())}`;
+    valor.textContent = texto;
+    rango.setAttribute("aria-valuetext", texto);
+  }
+
   function nombreCategoria(slug) {
     return slug.charAt(0).toUpperCase() + slug.slice(1);
   }
@@ -130,19 +160,20 @@ document.addEventListener("DOMContentLoaded", async () => {
   function prepararFiltros(lista) {
     if (contenedorMarcas) {
       const unicas = [...new Set(lista.map(p => p.marca.toLowerCase()))].sort();
-      contenedorMarcas.innerHTML = unicas.map(m => `
+      contenedorMarcas.innerHTML = unicas.map((m, i) => `
         <div class="form-check">
-          <input class="form-check-input marca" type="checkbox" value="${esc(m)}" id="marca-${esc(m)}">
-          <label class="form-check-label" for="marca-${esc(m)}">${esc(m.toUpperCase())}</label>
+          <input class="form-check-input marca" type="checkbox" value="${esc(m)}" id="marca-${i}">
+          <label class="form-check-label" for="marca-${i}">${esc(m.toUpperCase())}</label>
         </div>`).join("");
       marcas = [...contenedorMarcas.querySelectorAll(".marca")];
     }
     if (rango && lista.length) {
-      const maximo = Math.max(...lista.map(p => precioFinal(p)));
-      precioTope = Math.ceil(maximo / 100) * 100;
-      rango.max = String(precioTope);
-      rango.value = String(precioTope);
-      if (valor) valor.textContent = `S/ ${precioTope}`;
+      const precios = lista.map(p => precioFinal(p));
+      precioTope = Math.ceil(Math.max(...precios) / 100) * 100;
+      precioPiso = Math.max(10, Math.floor(Math.min(...precios) / 10) * 10);
+      rango.value = String(PASOS_PRECIO);
+      if (precioMinimo) precioMinimo.textContent = formatoSoles(precioPiso);
+      mostrarPrecio();
     }
   }
 
@@ -218,7 +249,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   // Eventos interactivos del catálogo
   if (contenedorProductos) {
     rango?.addEventListener("input", () => {
-      valor.textContent = `S/ ${rango.value}`;
+      mostrarPrecio();
       filtrarDesdeInicio();
     });
 
@@ -241,8 +272,8 @@ document.addEventListener("DOMContentLoaded", async () => {
       marcas.forEach(m => m.checked = false);
       if (stock) stock.checked = false;
       if (rango) {
-        rango.value = String(precioTope);
-        valor.textContent = `S/ ${precioTope}`;
+        rango.value = String(PASOS_PRECIO);
+        mostrarPrecio();
       }
       if (selectOrden) selectOrden.selectedIndex = 0;
 
@@ -298,7 +329,22 @@ document.addEventListener("DOMContentLoaded", async () => {
       if (triggerButton) {
         // Los datos del producto vienen de la API (guardados en mapaProductos)
         const p = mapaProductos.get(Number(triggerButton.dataset.id));
-        if (!p) return;
+        if (p) cargarFicha(p);
+      }
+    });
+
+    // "Ver detalle" de un relacionado: cambia la ficha sin cerrar el modal
+    document.getElementById("productosRelacionados")?.addEventListener("click", (evento) => {
+      const boton = evento.target.closest("[data-relacionado]");
+      if (!boton) return;
+      const p = mapaProductos.get(Number(boton.dataset.relacionado));
+      if (!p) return;
+      cargarFicha(p);
+      modalFicha.querySelector(".modal-body")?.scrollTo({ top: 0, behavior: "smooth" });
+    });
+
+    function cargarFicha(p) {
+      {
         productoActualId = p.id;
 
         const productName = p.nombreCompleto;
@@ -360,8 +406,10 @@ document.addEventListener("DOMContentLoaded", async () => {
             });
           }
         }
+
+        renderRelacionados(p);
       }
-    });
+    }
 
     modalFicha.addEventListener("shown.bs.modal", () => {
       if (btnModalAdd) btnModalAdd.focus();
@@ -397,6 +445,39 @@ document.addEventListener("DOMContentLoaded", async () => {
       modalInstance?.hide();
     }
   };
+
+  // ==========================================
+  // PRODUCTOS RELACIONADOS (misma categoría, con stock, precio parecido)
+  // ==========================================
+  function renderRelacionados(producto) {
+    const contenedor = document.getElementById("productosRelacionados");
+    if (!contenedor) return;
+    const precio = precioFinal(producto);
+    const relacionados = [...mapaProductos.values()]
+      .filter(p => p.id !== producto.id && p.stock && p.categoria === producto.categoria)
+      .sort((a, b) => Math.abs(precioFinal(a) - precio) - Math.abs(precioFinal(b) - precio))
+      .slice(0, 4);
+
+    document.getElementById("seccionRelacionados")?.classList.toggle("d-none", relacionados.length === 0);
+    contenedor.innerHTML = relacionados.map(p => {
+      const imagen = imagenesProducto(p)[0];
+      const visual = imagen
+        ? `<img src="${esc(imagen)}" alt="" class="relacionado-img mx-auto my-2" loading="lazy" data-icono="${iconoCategoria(p)}">`
+        : `<i class="bi ${iconoCategoria(p)} text-info fs-1 my-2" aria-hidden="true"></i>`;
+      return `
+        <div class="col">
+          <div class="card card-gamer h-100 text-center p-2">
+            ${visual}
+            <div class="card-body p-2 d-flex flex-column">
+              <span class="small fw-bold mb-1">${esc(p.nombre)}</span>
+              <span class="text-secondary small mt-auto mb-2">S/ ${precioFinal(p)}</span>
+              <button type="button" class="btn btn-sm btn-outline-info w-100" style="font-size: 0.75rem;"
+                data-relacionado="${p.id}" aria-label="Ver detalle de ${esc(p.nombre)}">Ver Detalle</button>
+            </div>
+          </div>
+        </div>`;
+    }).join("");
+  }
 
   // ==========================================
   // CARRUSEL DE IMÁGENES DE LA FICHA

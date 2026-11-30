@@ -6,7 +6,6 @@ document.addEventListener("DOMContentLoaded", async () => {
     const aviso = document.getElementById("avisoCarrito");
     const btnContinuarEnvio = document.getElementById("btnContinuarEnvio");
     const btnPagar = document.getElementById("btnFinalizarCompra");
-    const extras = []; // precios de las ventas cruzadas (no son productos de la API)
     let catalogo = new Map();
     let cargado = false;
 
@@ -65,7 +64,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             unidades += cantidad;
         }
         const hayProductos = unidades > 0;
-        const subtotal = bruto + (hayProductos ? extras.reduce((a, b) => a + b, 0) : 0);
+        const subtotal = bruto;
         const envio = hayProductos ? COSTO_ENVIO : 0;
         const total = subtotal - ahorro + envio;
 
@@ -93,6 +92,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             : `<li class="list-group-item bg-transparent text-secondary text-center py-4">
                  ${cargado ? 'Tu carrito está vacío. <a href="catalogo.html" class="text-accent">Ir al catálogo</a>' : "Cargando carrito..."}
                </li>`;
+        renderVentasCruzadas();
         recalcularTotal();
     }
 
@@ -107,14 +107,43 @@ document.addEventListener("DOMContentLoaded", async () => {
         renderizar();
     });
 
-    // Ventas cruzadas (Hub, cable): suman al total mientras haya productos en el carrito
-    window.agregarUpsell = function (btnElement, precio) {
-        btnElement.innerHTML = '<i class="bi bi-check2"></i> Agregado';
-        btnElement.classList.replace("btn-outline-accent", "btn-success");
-        btnElement.disabled = true;
-        extras.push(precio);
-        recalcularTotal();
-    };
+    // Ventas cruzadas: los 2 accesorios con stock más baratos que aún no están en el carrito.
+    // "Agregar" los mete al carrito como cualquier producto (se guardan y se pagan igual).
+    function renderVentasCruzadas() {
+        const seccion = document.getElementById("seccionVentasCruzadas");
+        const contenedor = document.getElementById("ventasCruzadas");
+        if (!seccion || !contenedor) return;
+        const enCarrito = new Set(Carrito.items().map((i) => i.id));
+        const sugeridos = [...catalogo.values()]
+            .filter((p) => p.categoria === "accesorios" && p.stock && !enCarrito.has(p.id))
+            .sort((a, b) => precioFinal(a) - precioFinal(b))
+            .slice(0, 2);
+        seccion.classList.toggle("d-none", enCarrito.size === 0 || sugeridos.length === 0);
+        contenedor.innerHTML = sugeridos.map((p) => `
+            <div class="col-md-6">
+              <div class="card bg-light border-secondary h-100 hover-shadow transition">
+                <div class="card-body d-flex align-items-center gap-3">
+                  <div class="carrito-miniatura rounded border overflow-hidden d-flex align-items-center justify-content-center flex-shrink-0" style="width: 64px; height: 64px;">
+                    ${htmlMiniatura(p)}
+                  </div>
+                  <div>
+                    <h6 class="mb-1 text-body">${esc(p.nombre)}</h6>
+                    <span class="text-secondary small d-block mb-2">${esc(p.resumen)}</span>
+                    <button type="button" class="btn btn-sm btn-outline-accent" data-sugerido="${p.id}">
+                      + Agregar ${soles(precioFinal(p))}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>`).join("");
+    }
+
+    document.getElementById("ventasCruzadas")?.addEventListener("click", (evento) => {
+        const boton = evento.target.closest("[data-sugerido]");
+        if (!boton) return;
+        Carrito.agregar(Number(boton.dataset.sugerido), 1);
+        renderizar();
+    });
 
     // 2. CAMBIO DE ESTILOS EN TABS DE MODAL
     const tabs = document.querySelectorAll('#authTabs .nav-link');

@@ -267,37 +267,10 @@
         </div>
 
         <!-- UPSELL / VENTAS CRUZADAS -->
-        <div class="mt-5">
-          <h4 class="fs-5 mb-4 border-left-accent ps-2">Agrega a tu pedido (Promoción Exclusiva)</h4>
-          <div class="row g-3">
-            <div class="col-md-6">
-              <div class="card bg-light border-secondary h-100 hover-shadow transition">
-                <div class="card-body d-flex align-items-center gap-3">
-                  <div class="bg-surface p-2 rounded text-center"><i class="bi bi-plug-fill fs-1 text-accent"></i></div>
-                  <div>
-                    <h6 class="mb-1 text-body">Cable Ugreen USB-C a Lightning MFi</h6>
-                    <span class="text-secondary small d-block mb-2">Certificado Apple, Carga Rápida PD</span>
-                    <button class="btn btn-sm btn-outline-accent" onclick="agregarUpsell(this, 55.00)">+ Agregar S/
-                      55.00</button>
-                  </div>
-                </div>
-              </div>
-            </div>
-            <div class="col-md-6">
-              <div class="card bg-light border-secondary h-100 hover-shadow transition">
-                <div class="card-body d-flex align-items-center gap-3">
-                  <div class="bg-surface p-2 rounded text-center"><i class="bi bi-usb-drive-fill fs-1 text-accent"></i>
-                  </div>
-                  <div>
-                    <h6 class="mb-1 text-body">Hub Ugreen 7 en 1 Tipo C</h6>
-                    <span class="text-secondary small d-block mb-2">HDMI 4K, USB 3.0, Lector SD</span>
-                    <button class="btn btn-sm btn-outline-accent" onclick="agregarUpsell(this, 120.00)">+ Agregar S/
-                      120.00</button>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
+        <div class="mt-5 d-none" id="seccionVentasCruzadas">
+          <h4 class="fs-5 mb-4 border-left-accent ps-2">Agrega a tu pedido</h4>
+          <!-- Accesorios reales de la API (carrito.js) -->
+          <div class="row g-3" id="ventasCruzadas"></div>
         </div>
       </div>
 

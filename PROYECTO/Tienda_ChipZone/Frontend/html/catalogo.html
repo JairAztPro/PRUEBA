@@ -118,10 +118,11 @@
               </fieldset>
 
               <label class="form-label mt-4 fw-semibold text-secondary" for="precio">Precio máximo</label>
-              <input type="range" class="form-range" id="precio" min="0" max="1500" step="50" value="1500">
+              <!-- Escala logarítmica: más precisión en precios bajos (ver catalogo.js) -->
+              <input type="range" class="form-range" id="precio" min="0" max="1000" step="1" value="1000">
               <div class="d-flex justify-content-between small mb-3">
-                <span class="text-secundario">S/ 0</span>
-                <span id="precioValor">S/ 1500</span>
+                <span class="text-secundario" id="precioMinimo">S/ 0</span>
+                <span id="precioValor">Sin límite</span>
               </div>
 
               <div class="form-check mb-3">
@@ -388,54 +389,10 @@
             </div>
 
             <!-- ===== GRID DE PRODUCTOS RELACIONADOS (Sección 5 de la Vista 3) ===== -->
-            <div class="mb-2">
+            <div class="mb-2" id="seccionRelacionados">
               <h4 class="fw-bold mb-3 h5">Productos Relacionados</h4>
-              <div class="row row-cols-2 row-cols-md-4 g-3">
-                <!-- Relacionado 1 -->
-                <div class="col">
-                  <div class="card card-gamer h-100 text-center p-2">
-                    <i class="bi bi-usb-c text-info fs-1 my-2" aria-hidden="true"></i>
-                    <div class="card-body p-2 d-flex flex-column">
-                      <span class="small fw-bold mb-1">Cable RGB 24pin</span>
-                      <span class="text-secondary small mt-auto mb-2">S/ 120</span>
-                      <button class="btn btn-sm btn-outline-info w-100" style="font-size: 0.75rem;">Ver Detalle</button>
-                    </div>
-                  </div>
-                </div>
-                <!-- Relacionado 2 -->
-                <div class="col">
-                  <div class="card card-gamer h-100 text-center p-2">
-                    <i class="bi bi-fan text-info fs-1 my-2" aria-hidden="true"></i>
-                    <div class="card-body p-2 d-flex flex-column">
-                      <span class="small fw-bold mb-1">Cooler Master 120mm</span>
-                      <span class="text-secondary small mt-auto mb-2">S/ 85</span>
-                      <button class="btn btn-sm btn-outline-info w-100" style="font-size: 0.75rem;">Ver Detalle</button>
-                    </div>
-                  </div>
-                </div>
-                <!-- Relacionado 3 -->
-                <div class="col">
-                  <div class="card card-gamer h-100 text-center p-2">
-                    <i class="bi bi-lightning-charge text-info fs-1 my-2" aria-hidden="true"></i>
-                    <div class="card-body p-2 d-flex flex-column">
-                      <span class="small fw-bold mb-1">Fuente 750W Gold</span>
-                      <span class="text-secondary small mt-auto mb-2">S/ 450</span>
-                      <button class="btn btn-sm btn-outline-info w-100" style="font-size: 0.75rem;">Ver Detalle</button>
-                    </div>
-                  </div>
-                </div>
-                <!-- Relacionado 4 -->
-                <div class="col">
-                  <div class="card card-gamer h-100 text-center p-2">
-                    <i class="bi bi-mouse text-info fs-1 my-2" aria-hidden="true"></i>
-                    <div class="card-body p-2 d-flex flex-column">
-                      <span class="small fw-bold mb-1">Mouse Pro Wireless</span>
-                      <span class="text-secondary small mt-auto mb-2">S/ 299</span>
-                      <button class="btn btn-sm btn-outline-info w-100" style="font-size: 0.75rem;">Ver Detalle</button>
-                    </div>
-                  </div>
-                </div>
-              </div>
+              <!-- Se llenan con productos de la misma categoría (catalogo.js) -->
+              <div class="row row-cols-2 row-cols-md-4 g-3" id="productosRelacionados"></div>
             </div>
 
           </div>

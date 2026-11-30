@@ -34,6 +34,8 @@ en ambos casos se llama `bd_chipzone`.
 | `V3__add_categorias_and_relationship.sql` | Tabla `categorias` y clave foranea `productos.categoria_id` |
 | `V4__seed_productos_nuevos.sql` | Categoria `computadoras` y 6 productos nuevos (DJI, Apple, EcoFlow, ASUS ROG XREAL, Roadtrip, Echo Dot) |
 | `V5__imagenes_locales.sql` | Fotos propias servidas por el backend en `/img/productos/` y limpieza de rutas `/images/...` inexistentes |
+| `V6__productos_reales.sql` | 35 productos de ejemplo pasan a modelos reales (nombre, marca, precio, especificaciones y fotos); el producto 3 pasa a Kingston |
+| `V7__productos_reales_restantes.sql` | Los productos 13, 31 y 39 pasan al modelo real de su foto (Lenovo, JBL y Antryx) |
 
 ### Opcion A: XAMPP (perfil `xampp`, por defecto)
 1. Iniciar MySQL en el panel de XAMPP.
@@ -157,7 +159,7 @@ Con la base levantada (XAMPP, o Docker con `SPRING_PROFILES_ACTIVE=docker`, `DB_
 - `ProductoFormDtoTests`, `ProductoInputDtoValidationTests` y `ProductoFormDtoValidationTests`: pruebas unitarias puras (sin Spring ni base de datos).
 - `ProductoVistaTests` y `WebRoutesTests`: `@WebMvcTest` con `ProductoService` simulado (`@MockitoBean`); no usan base de datos.
 - `ProductoPersistenceIntegrationTests`, `ProductoCrudIntegrationTests`, `ProductoServiceTests` y `ChipZoneApplicationTests`:
-  `@SpringBootTest` contra **MySQL real** (Flyway aplica V1 a V5). Si MySQL no esta encendido, estas fallan.
+  `@SpringBootTest` contra **MySQL real** (Flyway aplica V1 a V7). Si MySQL no esta encendido, estas fallan.
   `ProductoCrudIntegrationTests` usa `@Transactional` y hace rollback: el catalogo de 53 productos no cambia.
   Estas pruebas asumen el catalogo inicial intacto (53 productos): no ejecutarlas sobre una base con altas o bajas manuales.
 - Ya no se usa H2: los scripts de Flyway son de MySQL.

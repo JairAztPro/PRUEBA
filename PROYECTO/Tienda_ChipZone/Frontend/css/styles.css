@@ -1352,3 +1352,9 @@ footer .small {
     padding: 0.75rem 3rem 2.25rem;
   }
 }
+/* Miniatura de productos relacionados en la ficha */
+.relacionado-img {
+  width: 72px;
+  height: 72px;
+  object-fit: contain;
+}
