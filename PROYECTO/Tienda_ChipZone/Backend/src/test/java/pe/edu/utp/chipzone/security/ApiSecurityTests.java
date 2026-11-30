@@ -130,7 +130,7 @@ class ApiSecurityTests {
                 firmar(otraClave, AUDIENCE, ahora, ahora.plusSeconds(600), ADMIN),    // firma ajena
                 firmar(encoder, "otra-api", ahora, ahora.plusSeconds(600), ADMIN),    // otra audiencia
                 firmar(encoder, AUDIENCE, ahora.minusSeconds(7300), ahora.minusSeconds(100), ADMIN), // vencido
-                firmar(encoder, AUDIENCE, ahora, ahora.plusSeconds(86400), ADMIN),    // dura más de 2 h
+                firmar(encoder, AUDIENCE, ahora, ahora.plusSeconds(86400), ADMIN),    // dura más que el máximo (15 min)
                 firmar(encoder, AUDIENCE, ahora, ahora.plusSeconds(600), List.of("ROLE_USER"))); // rol desconocido
 
         for (String token : invalidos) {

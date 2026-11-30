@@ -2,14 +2,18 @@
 
 // Sesión de clientes de ChipZone contra el backend (Spring Security + JWT).
 // - Registro:  POST /api/v1/auth/registro  -> crea una cuenta CLIENTE (la clave se guarda como BCrypt)
-// - Ingreso:   POST /api/v1/auth/login     -> devuelve un token JWT firmado (dura 2 horas)
+// - Ingreso:   POST /api/v1/auth/login     -> devuelve un token JWT firmado (dura 15 minutos)
 // - Mi cuenta: GET  /api/v1/auth/yo        -> datos de la cuenta, con "Authorization: Bearer <token>"
-// El navegador solo guarda el token, nunca la contraseña.
+// El navegador solo guarda el token, nunca la contraseña. Va en sessionStorage, nunca en localStorage
+// (guía integradora, cap. 13): se borra al cerrar la pestaña y no queda en el equipo.
 const Sesion = (() => {
     const CLAVE_TOKEN = "chipzone_token";
 
+    // Limpia tokens que versiones anteriores dejaron en localStorage
+    localStorage.removeItem(CLAVE_TOKEN);
+
     function leerToken() {
-        return sessionStorage.getItem(CLAVE_TOKEN) ?? localStorage.getItem(CLAVE_TOKEN);
+        return sessionStorage.getItem(CLAVE_TOKEN);
     }
 
     // El payload del JWT es JSON en Base64URL. Leerlo aquí solo sirve para mostrar datos;
@@ -27,7 +31,6 @@ const Sesion = (() => {
 
     function cerrar() {
         sessionStorage.removeItem(CLAVE_TOKEN);
-        localStorage.removeItem(CLAVE_TOKEN);
         document.dispatchEvent(new CustomEvent("sesion:cambio"));
     }
 
@@ -38,7 +41,6 @@ const Sesion = (() => {
         const datos = leerPayload(token);
         if (!datos || !datos.exp || datos.exp * 1000 <= Date.now()) {
             sessionStorage.removeItem(CLAVE_TOKEN);
-            localStorage.removeItem(CLAVE_TOKEN);
             return null;
         }
         return { nombre: datos.nombre ?? datos.sub, correo: datos.sub, roles: datos.roles ?? [] };
@@ -64,7 +66,7 @@ const Sesion = (() => {
 
     const SIN_SERVIDOR = "No se pudo conectar con el servidor. ¿Está encendido el backend?";
 
-    async function iniciar(correo, pass, recordar) {
+    async function iniciar(correo, pass) {
         const respuesta = await enviar("/api/v1/auth/login", { username: correo, password: pass });
         if (!respuesta) return { ok: false, error: SIN_SERVIDOR };
         if (respuesta.status === 401 || respuesta.status === 400) {
@@ -79,9 +81,7 @@ const Sesion = (() => {
         if (!datos?.roles?.includes("ROLE_CLIENTE")) {
             return { ok: false, error: "Esta cuenta es del panel de administración. Ingresa en " + API_URL + "/login" };
         }
-        sessionStorage.removeItem(CLAVE_TOKEN);
-        localStorage.removeItem(CLAVE_TOKEN);
-        (recordar ? localStorage : sessionStorage).setItem(CLAVE_TOKEN, token);
+        sessionStorage.setItem(CLAVE_TOKEN, token);
         document.dispatchEvent(new CustomEvent("sesion:cambio"));
         return { ok: true, usuario: actual() };
     }
@@ -97,7 +97,7 @@ const Sesion = (() => {
         }
         if (!respuesta.ok) return { ok: false, error: "No se pudo crear la cuenta. Inténtalo otra vez." };
         // La cuenta nueva entra directamente
-        return iniciar(correo, pass, false);
+        return iniciar(correo, pass);
     }
 
     /** Datos de la cuenta según el backend; null si el token ya no es válido. */
@@ -188,8 +188,7 @@ const Sesion = (() => {
         ocupado(formLogin, true);
         const resultado = await Sesion.iniciar(
             document.getElementById("loginEmail").value,
-            document.getElementById("loginPass").value,
-            document.getElementById("rememberMe")?.checked ?? false);
+            document.getElementById("loginPass").value);
         ocupado(formLogin, false);
         if (!resultado.ok) {
             mostrarError(formLogin, resultado.error);

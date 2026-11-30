@@ -1,7 +1,7 @@
 "use strict";
 
 // Direccion del backend Spring Boot (ejecutar el backend en el puerto 8080).
-const API_URL = "http://localhost:8080";
+const API_URL = "http://127.0.0.1:8080";
 
 const formulario = document.querySelector("#busqueda");
 const consulta = document.querySelector("#consulta");

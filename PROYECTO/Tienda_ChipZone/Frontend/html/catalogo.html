@@ -139,6 +139,8 @@
         <!-- Grilla de Productos (Derecha) -->
         <div class="col-12 col-lg-9">
           <div id="filterAlertPlaceholder" class="mb-3 d-none"></div>
+          <!-- role="status": los lectores de pantalla anuncian el número de resultados al filtrar -->
+          <p id="contadorResultados" class="small text-secundario mb-2" role="status" aria-live="polite"></p>
 
           <!-- Grilla de productos: 9 por página -->
           <div class="row row-cols-1 row-cols-md-2 row-cols-lg-3 g-3" id="productos">
@@ -491,6 +493,7 @@
   <!-- Lógica modular de comportamiento de Catálogo y Ficha -->
   <script src="../js/cart.js"></script>
   <script src="../js/api.js"></script>
+  <script src="../js/filtro.js"></script>
   <script src="../js/catalogo.js"></script>
 
 </body>

@@ -1,6 +1,6 @@
 "use strict";
 
-const API_URL = "http://localhost:8080";
+const API_URL = "http://127.0.0.1:8080"; // el backend escucha solo en 127.0.0.1 (BIND_ADDRESS)
 
 async function obtenerProductos(q = "", categoria = "") {
   const parametros = new URLSearchParams({ q, categoria });

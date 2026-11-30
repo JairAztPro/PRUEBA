@@ -39,7 +39,7 @@ document.addEventListener("DOMContentLoaded", async () => {
 
     // Leer parámetros activos en la URL para búsqueda o categorías provenientes de la Landing
     const urlParams = new URLSearchParams(window.location.search);
-    const termBuscar = urlParams.get("buscar")?.toLowerCase() || "";
+    const termBuscar = (urlParams.get("buscar") || "").trim();
     const catFiltro = urlParams.get("categoria")?.toLowerCase() || "";
 
     // Notificación en pantalla de filtros externos activos
@@ -63,7 +63,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       const precio = Number(producto.dataset.precio);
       const disponible = producto.dataset.stock === "true";
       const categoria = producto.dataset.categoria || "";
-      const tituloHTML = producto.querySelector("h4")?.textContent.toLowerCase() || "";
+      const titulo = producto.querySelector("h4")?.textContent || "";
 
       // Filtros locales
       const marcaOK = !marcasActivas.length || marcasActivas.includes(marca);
@@ -71,7 +71,9 @@ document.addEventListener("DOMContentLoaded", async () => {
       const stockOK = !stock.checked || disponible;
 
       // Filtros globales (Búsqueda externa y Categorías)
-      const buscarOK = !termBuscar || tituloHTML.includes(termBuscar) || marca.includes(termBuscar);
+      // Filtro.coincide ignora tildes y mayúsculas: "audifonos" encuentra "Audífonos"
+      const textoBusqueda = producto.dataset.busqueda || `${titulo} ${marca}`;
+      const buscarOK = !termBuscar || Filtro.coincide(textoBusqueda, termBuscar);
       const categoriaOK = !catFiltro || categoria.toLowerCase() === catFiltro;
 
       return marcaOK && precioOK && stockOK && buscarOK && categoriaOK;
@@ -97,6 +99,9 @@ document.addEventListener("DOMContentLoaded", async () => {
     items.forEach(producto => producto.classList.toggle("d-none", !enPagina.has(producto)));
 
     sinResultados?.classList.toggle("d-none", visibles.length > 0);
+    // Anuncio accesible del número de resultados (role="status" en catalogo.html)
+    const contador = document.querySelector("#contadorResultados");
+    if (contador) contador.textContent = `${visibles.length} producto(s) encontrado(s)`;
     renderPaginacion(visibles.length > 0 ? totalPaginas : 0);
   }
 
@@ -213,6 +218,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       : `<button class="btn btn-secondary w-100" disabled>Sin stock</button>`;
     return `
       <div class="col producto" data-marca="${esc(p.marca)}" data-precio="${final}"
+        data-busqueda="${esc(`${p.nombre} ${p.nombreCompleto ?? ""} ${p.marca}`)}"
            data-stock="${p.stock}" data-categoria="${esc(p.categoria)}">
         <div class="card card-gamer h-100 d-flex flex-column">
           <div class="producto-img flex-shrink-0">

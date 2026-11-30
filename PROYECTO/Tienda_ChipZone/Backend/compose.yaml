@@ -1,16 +1,21 @@
+# Nombre fijo del proyecto: contenedores chipzone-mysql-1 y chipzone-app-1
+name: chipzone
+
 services:
   mysql:
-    image: mysql:8.4.12
+    image: mysql:8.4
     restart: unless-stopped
     environment:
       MYSQL_DATABASE: bd_chipzone
-      MYSQL_USER: ${DB_USER}
-      MYSQL_PASSWORD: ${DB_PASSWORD}
-      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      MYSQL_USER: ${DB_USER:?configure DB_USER en .env}
+      MYSQL_PASSWORD: ${DB_PASSWORD:?configure DB_PASSWORD en .env}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?configure MYSQL_ROOT_PASSWORD en .env}
     ports:
       - "127.0.0.1:3307:3306"
     volumes:
       - chipzone_mysql_data:/var/lib/mysql
+      # Crea bd_chipzone_test al inicializar un volumen nuevo (solo la primera vez)
+      - ./docker/mysql-init:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test:
         - CMD-SHELL

@@ -93,12 +93,13 @@ public class Producto {
     }
 
     private void aplicar(ProductoDatos datos) {
-        this.nombre = datos.nombre();
-        this.nombreCompleto = datos.nombreCompleto();
-        this.marca = datos.marca();
-        this.categoria = datos.categoria();
-        this.precio = datos.precio();
-        this.descuento = datos.descuento();
+        // Las reglas de ProductoRules protegen la entidad aunque se use sin el DTO validado
+        this.nombre = ProductoRules.normalizarNombre(datos.nombre());
+        this.nombreCompleto = ProductoRules.normalizarNombreCompleto(datos.nombreCompleto(), datos.nombre());
+        this.marca = ProductoRules.normalizarMarca(datos.marca());
+        this.categoria = ProductoRules.exigirCategoria(datos.categoria());
+        this.precio = ProductoRules.validarPrecio(datos.precio());
+        this.descuento = ProductoRules.validarDescuento(datos.descuento());
         this.stock = datos.stock();
         this.resumen = datos.resumen();
         this.descripcion = datos.descripcion();

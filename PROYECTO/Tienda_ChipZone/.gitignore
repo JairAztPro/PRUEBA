@@ -2,3 +2,6 @@
 target/
 *.iml
 .env
+
+# Respaldos de la base: pueden contener datos y hashes de usuarios
+respaldo_*.sql

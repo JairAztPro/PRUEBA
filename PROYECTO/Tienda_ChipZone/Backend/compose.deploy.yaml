@@ -1,0 +1,24 @@
+# Guía integradora, capítulo 17: agrega la aplicación al compose de MySQL.
+# Uso (desde Backend, con .env creado por scripts/init_env.py):
+#   docker compose -f compose.yaml -f compose.deploy.yaml up -d --build
+services:
+  app:
+    build: .
+    image: chipzone:local
+    environment:
+      SPRING_PROFILES_ACTIVE: docker
+      # Dentro de la red de Docker, MySQL se llama "mysql" y usa el puerto 3306
+      DB_URL: jdbc:mysql://mysql:3306/bd_chipzone?serverTimezone=UTC&allowPublicKeyRetrieval=true&useSSL=false
+      DB_USER: ${DB_USER:?configure DB_USER en .env}
+      DB_PASSWORD: ${DB_PASSWORD:?configure DB_PASSWORD en .env}
+      CHIPZONE_ADMIN_PASSWORD: ${CHIPZONE_ADMIN_PASSWORD:?configure CHIPZONE_ADMIN_PASSWORD en .env}
+      CHIPZONE_JWT_SECRET_B64: ${CHIPZONE_JWT_SECRET_B64:?configure CHIPZONE_JWT_SECRET_B64 en .env}
+      # En el contenedor hay que escuchar en todas sus interfaces; el puerto se publica solo en 127.0.0.1
+      BIND_ADDRESS: 0.0.0.0
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+    ports:
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      mysql:
+        condition: service_healthy
+    restart: unless-stopped

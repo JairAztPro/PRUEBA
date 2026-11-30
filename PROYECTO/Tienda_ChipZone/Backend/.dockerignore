@@ -1,0 +1,9 @@
+# Lo que no debe entrar al contexto de la imagen
+.env
+target/
+scripts/
+tests/
+.git/
+.idea/
+.vscode/
+*.log

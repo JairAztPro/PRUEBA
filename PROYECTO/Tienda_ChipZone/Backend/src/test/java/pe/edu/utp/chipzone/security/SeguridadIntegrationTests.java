@@ -71,7 +71,7 @@ class SeguridadIntegrationTests {
                         .content("{\"username\":\"" + usuario + "\",\"password\":\"" + CLAVE + "\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.token_type").value("Bearer"))
-                .andExpect(jsonPath("$.expires_in").value(7200))
+                .andExpect(jsonPath("$.expires_in").value(900))
                 .andReturn();
         return "Bearer " + JsonPath.read(r.getResponse().getContentAsString(), "$.access_token");
     }

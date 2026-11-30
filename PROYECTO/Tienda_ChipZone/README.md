@@ -20,6 +20,9 @@ Todo se hace desde **Visual Studio Code**. XAMPP se usa aparte, solo para la bas
 | **XAMPP** | Base de datos MySQL | El panel de XAMPP abre y MySQL inicia |
 | **Visual Studio Code** | Abrir el proyecto y las terminales | |
 | Extensión **Live Server** (Ritwick Dey) | Abrir la tienda en el navegador | En VS Code: Extensiones → buscar "Live Server" → Instalar |
+| **Docker Desktop** | Despliegue completo en contenedores (sección 8) | `docker version` y `docker compose version` |
+| **Python 3** | Scripts `init_env.py`, `smoke.py` y `check_local.py` | `python --version` (al instalar en Windows marca "Add python.exe to PATH") |
+| **Node 22+** (opcional) | Pruebas del filtro de la tienda (`check_local.py`) | `node --version` |
 
 No hace falta instalar Maven: el proyecto trae `mvnw.cmd`.
 
@@ -56,7 +59,7 @@ La base de pruebas (`bd_chipzone_test`) se crea sola cuando ejecutas las pruebas
    Todos los comandos `.\mvnw.cmd` se ejecutan **dentro de `Backend`**. Si ves "no se reconoce como nombre de un cmdlet",
    estás en otra carpeta: vuelve a hacer `cd Backend`.
 
-## 4. Arrancar el backend
+## 4. Arrancar el backend (XAMPP)
 
 ### La primera vez: crear la cuenta del administrador
 
@@ -114,11 +117,17 @@ Con XAMPP encendido, abre **otra terminal** (el ícono **+** del panel de termin
 
 ```powershell
 cd Backend
-.\mvnw.cmd clean test
+.\mvnw.cmd clean verify
 ```
 
-Resultado esperado: `Tests run: 113, Failures: 0, Errors: 0` y `BUILD SUCCESS`.
-Las pruebas usan su propia base (`bd_chipzone_test`): no cambian tus productos ni tus cuentas.
+Resultado esperado: `Tests run: 121, Failures: 0, Errors: 0` y `BUILD SUCCESS`. `verify` ejecuta las pruebas y además
+genera `target/chipzone.jar`. Las pruebas usan su propia base (`bd_chipzone_test`): no cambian tus productos ni tus cuentas.
+
+**Verificación rápida sin Spring ni base de datos** (reglas de negocio, filtro de la tienda y sintaxis):
+
+```powershell
+python scripts/check_local.py
+```
 
 ## 7. Probar la seguridad de la API a mano
 
@@ -180,9 +189,78 @@ Probar GET http://localhost:8080/api/v1/productos/resumen $cliente   # esperado:
 
 Leer el catálogo (`GET /api/v1/productos`) no necesita token: la tienda es pública.
 Si en el paso c) sale `POST -> 409`, el producto de prueba quedó de un intento anterior: elimínalo desde el panel y repite.
-Los tokens duran 2 horas; si sale `401` con un token que antes funcionaba, repite el paso b).
+Los tokens duran 15 minutos; si sale `401` con un token que antes funcionaba, repite el paso b).
 
-## 8. Problemas frecuentes
+## 8. Despliegue completo con Docker
+
+Levanta MySQL **y** la aplicación en contenedores. Requiere Docker Desktop encendido. Todo en la Terminal 1, dentro de `Backend`.
+Detén antes cualquier backend que esté corriendo (Ctrl + C): usa el mismo puerto 8080.
+
+**a) La primera vez: generar las claves** (crea `Backend/.env`; no lo subas a Git ni lo compartas):
+
+```powershell
+python scripts/init_env.py
+```
+
+La clave del usuario `admin` queda en `.env` (línea `CHIPZONE_ADMIN_PASSWORD`). Ábrelo en VS Code para verla.
+
+**b) Probar con la base de Docker antes de construir la imagen** (la imagen no ejecuta pruebas):
+
+```powershell
+docker compose up -d --wait mysql
+Get-Content .env | Where-Object { $_ -match '^[A-Z0-9_]+=' } | ForEach-Object { $k, $v = $_ -split '=', 2; Set-Item "env:$k" $v }
+$env:CHIPZONE_TEST_DB_URL = 'jdbc:mysql://127.0.0.1:3307/bd_chipzone_test?serverTimezone=UTC&allowPublicKeyRetrieval=true&useSSL=false'
+.\mvnw.cmd clean verify
+```
+
+La segunda línea carga `.env` en esa terminal sin mostrar las claves. Esperado: `Tests run: 121` y `BUILD SUCCESS`.
+
+**c) Construir la imagen y levantar todo:**
+
+```powershell
+docker compose -f compose.yaml -f compose.deploy.yaml up -d --build
+docker compose -f compose.yaml -f compose.deploy.yaml ps
+docker compose -f compose.yaml -f compose.deploy.yaml logs --tail=80 app
+```
+
+Listo cuando los logs muestran `chipzone disponible en http://localhost:8080`. Panel: <http://localhost:8080/login>
+(usuario `admin`, clave de `.env`). La tienda con Live Server funciona igual que con XAMPP.
+
+**d) Detener:**
+
+```powershell
+docker compose -f compose.yaml -f compose.deploy.yaml down
+```
+
+`down` conserva los datos (volumen `chipzone_mysql_data`). **No uses `down -v`**: borra la base de Docker por completo.
+
+> Si ya habías usado `docker compose` de este proyecto antes, el volumen existente no tiene `bd_chipzone_test`.
+> Para crearlo desde cero (se pierden los datos de Docker, no los de XAMPP): `docker compose down -v` y repite b).
+
+## 9. Smoke test: comprobar la aplicación encendida
+
+Con el backend encendido (XAMPP, JAR o Docker), en la **Terminal 2** dentro de `Backend`:
+
+```powershell
+python scripts/smoke.py            # backend en Docker (usa las claves de .env)
+python scripts/smoke.py --xampp    # backend con XAMPP: pide la clave del admin
+```
+
+Comprueba en un minuto: salud, tokens (sin token, falso, vencido, de otro emisor o audiencia), permisos de cliente y admin,
+validación (400), CRUD completo, nombre repetido (409), CORS de la tienda, login web con CSRF y logout.
+Termina con `PASS: N comprobaciones`. Con `--xampp` pide la clave del admin sin mostrarla y omite los tokens falsificados
+(el backend de XAMPP usa una clave temporal que el script no conoce). Crea y borra un producto temporal; deja una cuenta `smoke_...@chipzone.test`.
+
+## 10. Respaldo y datos
+
+- **Respaldo (XAMPP):** `C:\xampp\mysql\bin\mysqldump -u root bd_chipzone --result-file=respaldo_chipzone.sql`
+- **Respaldo (Docker):** `docker compose exec -T mysql sh -c 'mysqldump -uroot -p"$MYSQL_ROOT_PASSWORD" bd_chipzone' > respaldo_chipzone.sql`
+  (en la terminal `pwsh` de VS Code; el `>` de Windows PowerShell 5 guardaría el archivo en UTF-16)
+- Para restaurar, prueba primero en una base aparte. Un cambio de estructura siempre va en una migración nueva (`V9__...sql`),
+  nunca editando una ya aplicada.
+- `.env` y los respaldos no se suben a Git. Si una clave llegó a subirse, cámbiala: borrarla del repositorio no basta.
+
+## 11. Problemas frecuentes
 
 | Mensaje | Causa | Solución |
 |---|---|---|
@@ -195,5 +273,9 @@ Los tokens duran 2 horas; si sale `401` con un token que antes funcionaba, repit
 | La tienda dice "¿Está encendido el backend?" | Backend apagado o aún arrancando | Espera la línea `chipzone disponible en http://localhost:8080` |
 | No aparece `Cuenta 'admin' del panel creada` | La cuenta ya existía, o faltó definir la clave | Si no recuerdas la clave: script del paso 2 y repite el paso 4 |
 | `release version 21 not supported` / `invalid target release: 21` | `JAVA_HOME` apunta a un JDK menor que 21 | Define `JAVA_HOME` (paso 1) en esa terminal |
+| `python no se reconoce` | Python no está instalado o no está en el PATH | Instálalo desde python.org marcando "Add python.exe to PATH" y abre otra terminal |
+| `configure DB_USER en .env` (Docker) | Falta `Backend/.env` | `python scripts/init_env.py` |
+| `Access denied ... bd_chipzone_test` (Docker) | El volumen de MySQL se creó antes de este cambio | `docker compose down -v` y repite la sección 8 b) |
+| `smoke.py`: `No se pudo conectar` | El backend no está encendido | Arráncalo y espera `chipzone disponible` |
 
 Detalles técnicos (rutas, migraciones, variables y matriz de pruebas): `Backend/README.md`.
