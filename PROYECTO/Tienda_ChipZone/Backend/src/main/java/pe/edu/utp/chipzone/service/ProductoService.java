@@ -10,7 +10,9 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.validation.annotation.Validated;
+import pe.edu.utp.chipzone.dto.CategoriaConteoDto;
 import pe.edu.utp.chipzone.dto.ProductoDto;
+import pe.edu.utp.chipzone.dto.ResumenProductosDto;
 import pe.edu.utp.chipzone.dto.ProductoInputDto;
 import pe.edu.utp.chipzone.entity.Especificacion;
 import pe.edu.utp.chipzone.entity.Producto;
@@ -75,6 +77,13 @@ public class ProductoService {
        return repository.buscarConCategoria(id)
                .map(mapper::toDto);
    }
+
+    /** Reto semana 15: total del catálogo y cantidad por categoría. */
+    public ResumenProductosDto resumen() {
+        List<CategoriaConteoDto> porCategoria = repository.contarPorCategoria();
+        long total = porCategoria.stream().mapToLong(CategoriaConteoDto::cantidad).sum();
+        return new ResumenProductosDto(total, porCategoria);
+    }
 
     public long cantidad() {
         return repository.count();

@@ -1,5 +1,11 @@
 package pe.edu.utp.chipzone.security;
 
+import static org.hamcrest.Matchers.containsString;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -152,5 +158,123 @@ class SeguridadIntegrationTests {
         mvc.perform(formLogin("/login").user(admin).password("clave-equivocada"))
                 .andExpect(unauthenticated())
                 .andExpect(redirectedUrl("/login?error"));
+    }
+
+    // ---- Semana 16: integración de punta a punta con tokens reales emitidos por HTTP ----
+
+    private static String productoJson(String nombre, int precio) {
+        return "{\"nombre\":\"" + nombre + "\",\"marca\":\"msi\",\"categoriaId\":1,\"precio\":"
+                + precio + ",\"stock\":true}";
+    }
+
+    private static String nombreUnico() {
+        return "ChipZone S16 " + UUID.randomUUID().toString().substring(0, 8);
+    }
+
+    /** Crea un producto con el token de admin y devuelve su id. */
+    private Number crearConAdmin(String admin, String nombre, int precio) throws Exception {
+        MvcResult creado = mvc.perform(post("/api/v1/productos").header("Authorization", admin)
+                        .contentType(MediaType.APPLICATION_JSON).content(productoJson(nombre, precio)))
+                .andExpect(status().isCreated())
+                .andReturn();
+        return JsonPath.read(creado.getResponse().getContentAsString(), "$.id");
+    }
+
+    @Test
+    void cambioEnApiSeReflejaEnWebYRespetaRoles() throws Exception {
+        String base = "/api/v1/productos";
+        String admin = crearAdmin();
+        String editor = bearer(admin);
+        String lector = bearer(registrar(correoUnico()));
+        String nombre = nombreUnico();
+
+        // El cliente envía datos válidos: el 403 indica falta de permiso, no un error de datos
+        mvc.perform(post(base).header("Authorization", lector)
+                        .contentType(MediaType.APPLICATION_JSON).content(productoJson(nombre, 150)))
+                .andExpect(status().isForbidden());
+
+        MvcResult creado = mvc.perform(post(base).header("Authorization", editor)
+                        .contentType(MediaType.APPLICATION_JSON).content(productoJson(nombre, 150)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.id").isNumber())
+                .andExpect(jsonPath("$.categoriaId").value(1))
+                .andReturn();
+        Number id = JsonPath.read(creado.getResponse().getContentAsString(), "$.id");
+        String api = base + "/" + id;
+        String location = creado.getResponse().getHeader("Location");
+        assertNotNull(location, "Falta Location en la respuesta 201");
+        assertTrue(location.endsWith(api), "Location no apunta al producto creado");
+
+        // El mismo id se lee en la API (catálogo público) y en el panel web del administrador
+        mvc.perform(get(api))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.nombre").value(nombre))
+                .andExpect(jsonPath("$.precio").value(150));
+        mvc.perform(get("/admin/productos/" + id).with(user(admin).roles("ADMIN")))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString(nombre)));
+
+        // Editar: 403 para el cliente, 200 para el admin, y el cambio se ve en la web
+        mvc.perform(put(api).header("Authorization", lector)
+                        .contentType(MediaType.APPLICATION_JSON).content(productoJson(nombre, 175)))
+                .andExpect(status().isForbidden());
+        mvc.perform(put(api).header("Authorization", editor)
+                        .contentType(MediaType.APPLICATION_JSON).content(productoJson(nombre, 175)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.precio").value(175));
+        mvc.perform(get("/admin/productos/" + id).with(user(admin).roles("ADMIN")))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("175")));
+
+        // Eliminar: 403 para el cliente, 204 para el admin y luego 404 en API y web
+        mvc.perform(delete(api).header("Authorization", lector))
+                .andExpect(status().isForbidden());
+        mvc.perform(delete(api).header("Authorization", editor))
+                .andExpect(status().isNoContent());
+        mvc.perform(get(api))
+                .andExpect(status().isNotFound());
+        mvc.perform(get("/admin/productos/" + id).with(user(admin).roles("ADMIN")))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void adminConCuerpoVacioRecibe400PorValidacion() throws Exception {
+        // Supera la autorización (token ADMIN real) y falla después, en la validación del cuerpo
+        mvc.perform(post("/api/v1/productos").header("Authorization", bearer(crearAdmin()))
+                        .contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.nombre").isArray())
+                .andExpect(jsonPath("$.errors.precio").isArray());
+    }
+
+    @Test
+    void nombreDuplicadoDevuelve409YNoAlteraElOriginal() throws Exception {
+        // Reto de consolidación de la semana 16
+        String editor = bearer(crearAdmin());
+        String nombre = nombreUnico();
+        Number id = crearConAdmin(editor, nombre, 210);
+
+        mvc.perform(post("/api/v1/productos").header("Authorization", editor)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(productoJson(nombre.toUpperCase(), 999)))
+                .andExpect(status().isConflict());
+
+        mvc.perform(get("/api/v1/productos/" + id))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.nombre").value(nombre))
+                .andExpect(jsonPath("$.precio").value(210));
+    }
+
+    @Test
+    void resumenConTokenRealCuadraConElCatalogo() throws Exception {
+        // Reto de la semana 15 contra la base real de pruebas (53 productos de las migraciones)
+        String token = bearer(registrar(correoUnico()));
+        mvc.perform(get("/api/v1/productos/resumen"))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/v1/productos/resumen").header("Authorization", token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(53))
+                .andExpect(jsonPath("$.porCategoria[?(@.categoria == 'gaming')].cantidad").value(15))
+                .andExpect(jsonPath("$.porCategoria[?(@.categoria == 'accesorios')].cantidad").value(17));
     }
 }

@@ -120,12 +120,14 @@ $env:CHIPZONE_JWT_SECRET_B64 = [Convert]::ToBase64String($b)
 | `POST /api/v1/auth/login` | API JSON | Devuelve `access_token` (JWT, 2 horas) con `{"username","password"}` (200; 401). Publica |
 | `GET /api/v1/auth/yo` | API JSON | Datos de la cuenta del token (`Authorization: Bearer <token>`; 401 sin token) |
 | `/api/v1/productos` | API JSON | Lista; admite `q` (nombre o marca) y `categoria`. Publica |
+| `GET /api/v1/productos/resumen` | API JSON | Total y cantidad por categoria. Exige token de CLIENTE o ADMIN (401 sin token) |
 | `/api/v1/productos/{id}` | API JSON | Detalle (404 si no existe, 400 si el id no es numerico) |
 | `POST /api/v1/productos` | API JSON | Crea (201 + `Location`; 400 datos invalidos; 409 nombre duplicado) |
 | `PUT /api/v1/productos/{id}` | API JSON | Actualiza (200; 400; 404; 409) |
 | `DELETE /api/v1/productos/{id}` | API JSON | Elimina (204; 404) |
 | POST, PUT y DELETE de productos | API JSON | Solo con token de ADMIN: 401 sin token, 403 con token de CLIENTE |
 | `/login` | Vista Thymeleaf | Inicio de sesion del panel |
+| `/perfil` | Vista Thymeleaf | "Mi sesion": usuario y rol. Cualquier cuenta con sesion; sin sesion redirige a `/login` |
 | `POST /logout` | Formulario | Cierra la sesion del panel (con token CSRF) |
 | `/admin/**` | Vista Thymeleaf | Solo ADMIN: sin sesion redirige a `/login`; un CLIENTE recibe 403 |
 | `/admin/productos` | Vista Thymeleaf | Listado con busqueda por GET |
@@ -172,7 +174,7 @@ Para otro origen, cambiar `chipzone.cors.origins` en `application.properties`.
 - `exception/`: `InvalidProductoDataException` (400), `ProductoNotFoundException` (404), `DuplicateProductoNombreException` (409).
 - `config/SecurityConfig` (dos cadenas: API con JWT y panel con formulario, CORS y BCrypt), `config/JwtConfig` (firma y validacion HS256).
 - `security/`: `UserAccount`, `UserAccountRepository`, `JpaUserDetailsService`, `RegistroService`, `TokenService`, `AdminSeeder` y DTO de autenticacion.
-- `controller/AuthController`, `controller/LoginController`, `web/GlobalViewModel` (estado de sesion para las vistas).
+- `controller/AuthController`, `controller/LoginController`, `controller/PerfilController`, `web/GlobalViewModel` (estado de sesion para las vistas).
 - `bootstrap/StartupReporter`. `resources/db/migration/`: scripts de Flyway.
 - `templates/`: `fragments/layout.html` (head, cabecera con sesion, pie), `auth/login`, `productos/lista`, `productos/detalle`, `productos/formulario`, `error/4xx`.
 - `ValidationMessages.properties`: mensajes de Bean Validation (`{producto.*}`). `messages.properties`: textos reutilizables. `static/css/panel.css`: estilos del panel. `static/js/site.js`: confirmacion antes de eliminar.
@@ -211,7 +213,9 @@ Con Docker u otro servidor, definir antes `CHIPZONE_TEST_DB_URL` (por ejemplo
 - `ProductoVistaTests`, `WebRoutesTests`, `WebSecurityTests` y `ApiSecurityTests`: `@WebMvcTest` con servicios simulados y la
   configuracion de seguridad real (tokens firmados con la clave de prueba); no usan base de datos.
 - `ProductoPersistenceIntegrationTests`, `ProductoCrudIntegrationTests`, `ProductoServiceTests`, `SeguridadIntegrationTests` y
-  `ChipZoneApplicationTests`: `@SpringBootTest` con el perfil `test` contra `bd_chipzone_test`. Las que escriben usan
+  `ChipZoneApplicationTests`: `@SpringBootTest` con el perfil `test` contra `bd_chipzone_test`. `SeguridadIntegrationTests` incluye
+  el flujo completo con tokens reales: crear por API (201 y `Location`), ver el mismo id en la API y en el panel, editar (200),
+  eliminar (204) y luego 404; ademas 400 por cuerpo vacio, 409 por nombre repetido y el resumen del catalogo. Las que escriben usan
   `@Transactional` y hacen rollback: el catalogo de 53 productos no cambia y las cuentas de prueba no quedan guardadas.
 
 Los reportes quedan en `target/surefire-reports/`.
@@ -230,14 +234,17 @@ El panel y las escrituras de la API exigen una cuenta ADMIN. El carrito se guard
 todavia no se registran pedidos en la base de datos.
 
 ## Matriz de pruebas (registrar resultado real)
+Las filas con resultado se comprobaron a mano el 29 y 30 de noviembre de 2026. Las filas vacias no tienen prueba manual
+registrada; la mayoria tambien esta cubierta por las pruebas automaticas (`mvnw clean test`).
+
 | ID | Procedimiento | Esperado | Resultado real | Estado | Correccion |
 |---|---|---|---|---|---|
-| CP-01 | `java --version` | JDK activo (21) | | | |
-| CP-02 | `mvnw spring-boot:run` | Tomcat escucha en 8080 | | | |
+| CP-01 | `java --version` | JDK activo (21) | 29/11: Maven compila y ejecuta con Java 21.0.5 (`JAVA_HOME` en jdk-21) | OK |  |
+| CP-02 | `mvnw spring-boot:run` | Tomcat escucha en 8080 | 30/11: "Tomcat started on port 8080" | OK |  |
 | CP-03 | `/actuator/health` | 200 y `{"status":"UP"}` | | | |
-| CP-04 | Log de inicio | "chipzone disponible en http://localhost:8080" | | | |
-| CP-05 | `mvnw clean test` (con MySQL encendido) | BUILD SUCCESS, 0 fallos | | | |
-| CP-06 | `clean package` y `java -jar target/chipzone.jar` | JAR inicia y responde | | | |
+| CP-04 | Log de inicio | "chipzone disponible en http://localhost:8080" | 30/11: aparece "chipzone disponible en http://localhost:8080" | OK |  |
+| CP-05 | `mvnw clean test` (con MySQL encendido) | BUILD SUCCESS, 0 fallos | 30/11: 113 pruebas, 0 fallos, BUILD SUCCESS | OK | 29/11: 1 fallo en `WebSecurityTests` (la redireccion es `/login` relativa); se corrigio la prueba |
+| CP-06 | `clean package` y `java -jar target/chipzone.jar` | JAR inicia y responde | 30/11: `chipzone.jar` arranca (Java 25.0.2) y el panel responde | OK | La terminal quedo en modo seleccion y pauso el proceso; se reanudo con Enter |
 | CP-07 | Perfil `docker`, luego sin perfil | Conecta a Docker y luego a XAMPP | | | |
 | CP-08 | `git status` | Sin `target`, secretos ni archivos del IDE | | | |
 | S6-01 | GET /api/v1/productos | 200 y 53 productos | | | |
@@ -245,7 +252,7 @@ todavia no se registran pedidos en la base de datos.
 | S6-03 | GET /api/v1/productos?q=ZZZ | 200 y lista vacia | | | |
 | S6-04 | GET /api/v1/productos/2 | 200 RTX 4060 Gaming | | | |
 | S6-05 | GET /api/v1/productos/999 | 404 | | | |
-| S6-06 | GET /api/v1/productos/abc | 400 | | | |
+| S6-06 | GET /api/v1/productos/abc | 400 | 30/11: `/api/v1/productos/<id>` (texto en lugar de numero) responde 400 | OK |  |
 | S6-07 | q de 61 caracteres | 400 | | | |
 | S6-08 | DELETE /api/v1/productos (sobre la coleccion) | 405 | | | |
 | S6-09 | `productos-api.html` (Live Server :5500) con backend encendido | Lista los 53 productos (CORS correcto) | | | |
@@ -261,16 +268,16 @@ todavia no se registran pedidos en la base de datos.
 | S7-09 | 320, 768 y 1280 px | Sin desplazamiento horizontal | | | |
 | S7-10 | Tab / Shift+Tab y "Saltar al contenido" | Foco visible | | | |
 | S7-11 | Zoom 200 % | Contenido legible y operable | | | |
-| S10-01 | POST /api/v1/productos con JSON valido | 201, cabecera `Location` y producto con id nuevo | | | |
+| S10-01 | POST /api/v1/productos con JSON valido | 201, cabecera `Location` y producto con id nuevo | 29/11: POST con token ADMIN crea el id 64 (201) | OK |  |
 | S10-02 | POST con `nombre` vacio o `precio` 0 | 400 `application/problem+json` | | | |
-| S10-03 | POST con un nombre ya existente (otra mayuscula) | 409 | | | |
+| S10-03 | POST con un nombre ya existente (otra mayuscula) | 409 | 30/11: repetir "Producto de prueba API" responde 409 | OK |  |
 | S10-04 | PUT /api/v1/productos/{id} y luego GET del mismo id | 200 y datos actualizados | | | |
-| S10-05 | DELETE /api/v1/productos/{id} y luego GET | 204 y luego 404 | | | |
+| S10-05 | DELETE /api/v1/productos/{id} y luego GET | 204 y luego 404 | 29/11: DELETE del id 64 responde 204 y el GET siguiente 404 | OK |  |
 | S10-06 | PUT/DELETE de un id inexistente | 404 `application/problem+json` | | | |
-| S10-07 | /admin/productos/nuevo: registrar un producto valido | Redirige al detalle con mensaje verde | | | |
+| S10-07 | /admin/productos/nuevo: registrar un producto valido | Redirige al detalle con mensaje verde | 30/11: "Prueba S16" registrada; redirige al detalle (id 65) con "Producto registrado correctamente" | OK |  |
 | S10-08 | Mismo formulario con nombre repetido | Vuelve al formulario con el error y los datos escritos | | | |
 | S10-09 | Editar un producto desde el listado | Formulario precargado; al guardar, mensaje de exito | | | |
-| S10-10 | Eliminar desde el listado | Aparece confirmacion; al aceptar, vuelve al listado con mensaje | | | |
+| S10-10 | Eliminar desde el listado | Aparece confirmacion; al aceptar, vuelve al listado con mensaje | 30/11: aparece la confirmacion; el id 65 ya no esta en la tabla `productos` | OK |  |
 | S11-01 | POST /api/v1/productos con cuerpo `{}` | 400 `application/problem+json` con `errors` para nombre, marca, categoria, precio y stock | | | |
 | S11-02 | POST con `precio` 0, `descuento` 101 e imagen `javascript:alert(1)` | 400 con un mensaje por campo (`precio`, `descuento`, `imagenes[0]`) | | | |
 | S11-03 | PUT con `nombre` vacio | 400 con `errors.nombre`; el producto no cambia | | | |
@@ -282,20 +289,25 @@ todavia no se registran pedidos en la base de datos.
 | S11-09 | Crear un producto valido, reiniciar la aplicacion y abrirlo | Sigue en el listado | | | |
 | S13-01 | Abrir /admin/productos sin sesion | Redirige a /login | | | |
 | S13-02 | /login con clave incorrecta | Vuelve a /login con "El usuario o la contraseña no son correctos" | | | |
-| S13-03 | /login con la cuenta ADMIN | Entra al panel; la cabecera muestra "Administrador: admin" y "Cerrar sesión" | | | |
-| S13-04 | "Cerrar sesión" | Vuelve a /login con "La sesión se cerró correctamente" | | | |
-| S13-05 | Tienda (Live Server) sin sesion | El catalogo carga igual (la API de productos es publica) | | | |
-| S14-01 | Primer arranque con `CHIPZONE_ADMIN_PASSWORD` | Log "Cuenta 'admin' del panel creada con rol ADMIN"; en `app_users` la clave empieza con `$2` | | | |
-| S14-02 | Tienda, Mi cuenta: crear cuenta | Queda con la sesion iniciada; en `app_user_roles` aparece `ROLE_CLIENTE` | | | |
+| S13-03 | /login con la cuenta ADMIN | Entra al panel; la cabecera muestra "Administrador: admin" y "Cerrar sesión" | 29/11: entra al panel; la cabecera muestra "Administrador: admin" y "Cerrar sesión" | OK |  |
+| S13-04 | "Cerrar sesión" | Vuelve a /login con "La sesión se cerró correctamente" | 30/11: vuelve a `/login?logout` con "La sesión se cerró correctamente" | OK | Los campos del login salian en rojo antes de escribir; se agrego texto de ejemplo |
+| S13-05 | Tienda (Live Server) sin sesion | El catalogo carga igual (la API de productos es publica) | 29/11: el catalogo carga y se agregan productos al carrito sin sesion | OK |  |
+| S14-01 | Primer arranque con `CHIPZONE_ADMIN_PASSWORD` | Log "Cuenta 'admin' del panel creada con rol ADMIN"; en `app_users` la clave empieza con `$2` | 29/11: log "Cuenta 'admin' del panel creada con rol ADMIN." | OK |  |
+| S14-02 | Tienda, Mi cuenta: crear cuenta | Queda con la sesion iniciada; en `app_user_roles` aparece `ROLE_CLIENTE` | 29/11: cuenta de cliente creada; inicia sesion en tienda, panel y API | OK |  |
 | S14-03 | Crear otra cuenta con el mismo correo en mayusculas | "Ya existe una cuenta con ese correo." | | | |
-| S14-04 | /login del panel con la cuenta de cliente | 403 "Su cuenta no tiene permiso para entrar al panel" | | | |
-| S15-01 | POST /api/v1/auth/login con datos correctos | 200 con `access_token`, `token_type` Bearer y `expires_in` 7200 | | | |
-| S15-02 | DELETE /api/v1/productos/{id} sin token / con token CLIENTE / con token ADMIN | 401 / 403 / 204 | | | |
+| S14-04 | /login del panel con la cuenta de cliente | 403 "Su cuenta no tiene permiso para entrar al panel" | 30/11: 403 con "Su cuenta no tiene permiso para entrar al panel" | OK | El 403 mostraba enlaces del panel a un cliente; ahora solo "Mi sesión" y "Cerrar sesión y usar otra cuenta" |
+| S15-01 | POST /api/v1/auth/login con datos correctos | 200 con `access_token`, `token_type` Bearer y `expires_in` 7200 | 29/11: tokens de cliente y admin obtenidos (441 y 414 caracteres) | OK |  |
+| S15-02 | DELETE /api/v1/productos/{id} sin token / con token CLIENTE / con token ADMIN | 401 / 403 / 204 | 29/11: 401 / 403 / 204 sobre el id 64 | OK | 1er intento con 401 del cliente: la clave llego vacia al pegar varias lineas; se pidieron los tokens linea por linea |
 | S15-03 | Tienda: iniciar sesion y abrir Mi cuenta | Muestra nombre, correo y "Cliente" (datos de GET /api/v1/auth/yo) | | | |
-| S15-04 | Carrito: pagar sin sesion | Pide iniciar sesion o crear cuenta | | | |
+| S15-04 | Carrito: pagar sin sesion | Pide iniciar sesion o crear cuenta | 29/11: alerta "Inicia sesión o crea una cuenta para finalizar tu compra." | OK |  |
 | S15-05 | Tienda: iniciar sesion con la cuenta ADMIN | Rechazada: "Esta cuenta es del panel de administración" | | | |
-| S16-01 | `mvnw clean test` | BUILD SUCCESS; existe la base `bd_chipzone_test` y `bd_chipzone` no cambia | | | |
-| S16-02 | `mvnw clean package` y `java -jar target/chipzone.jar` | El JAR arranca y responde en 8080 | | | |
+| S16-01 | `mvnw clean test` | BUILD SUCCESS; existe la base `bd_chipzone_test` y `bd_chipzone` no cambia | 30/11: BUILD SUCCESS (113); Flyway creo `bd_chipzone_test` y aplico V1 a V8 en ella | OK |  |
+| S16-02 | `mvnw clean package` y `java -jar target/chipzone.jar` | El JAR arranca y responde en 8080 | 30/11: `chipzone.jar` generado y en ejecucion; el panel responde | OK |  |
+| S16-03 | Panel: registrar un producto y abrir `GET /api/v1/productos/{id}` y la tabla `productos` | Mismo id y mismos datos en la web, la API y MySQL | 30/11: id 65 con el mismo nombre, precio y categoria en el panel, en `/api/v1/productos/65` y en `productos` | OK |  |
+| R13-01 | `/perfil` sin sesion | Redirige a /login | 30/11: `/perfil` en ventana privada lleva a `/login` | OK |  |
+| R14-01 | `/perfil` con admin y con cliente | Muestra usuario y "Administrador" o "Cliente"; nada de claves, hashes ni cookies | 30/11: admin -> "Administrador"; cliente -> "Cliente"; sin claves, hashes ni `ROLE_` | OK |  |
+| R15-01 | `GET /api/v1/productos/resumen` sin token / con token de cliente | 401 / 200 con total 53 | 30/11: 401 sin token; 200 con token de cliente: total 53 (accesorios 17, celulares 10, computadoras 1, gaming 15, laptops 10) | OK |  |
+| R16-01 | POST de admin con un nombre ya existente | 409 y el producto original no cambia | 30/11: id 66 creado (201); mismo nombre -> 409; GET del 66 sin cambios (precio 99); DELETE 204 | OK |  |
 
 ## Creditos
 Bootstrap 5.3.8 via CDN. Imagenes de sitios de los fabricantes y tiendas (enlaces remotos).

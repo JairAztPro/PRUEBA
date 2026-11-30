@@ -73,6 +73,9 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.OPTIONS, "/api/**").permitAll()
                 .requestMatchers(HttpMethod.POST, "/api/v1/auth/login", "/api/v1/auth/registro").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/v1/auth/yo").authenticated()
+                // Reto semana 15: el resumen exige sesión; va antes de la regla pública de lectura
+                .requestMatchers(HttpMethod.GET, "/api/v1/productos/resumen").hasAnyRole("CLIENTE", "ADMIN")
+                .requestMatchers(HttpMethod.HEAD, "/api/v1/productos/resumen").hasAnyRole("CLIENTE", "ADMIN")
                 // El catálogo de la tienda es público: se navega sin cuenta
                 .requestMatchers(HttpMethod.GET, PRODUCTOS).permitAll()
                 .requestMatchers(HttpMethod.HEAD, PRODUCTOS).permitAll()

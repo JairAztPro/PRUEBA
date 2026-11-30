@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="es" data-bs-theme="dark" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head(#{perfil.titulo})}">
+  <meta charset="utf-8">
+  <title>Mi sesión</title>
+</head>
+<body class="d-flex flex-column min-vh-100">
+  <header th:replace="~{fragments/layout :: cabecera('perfil')}"></header>
+
+  <main id="contenido-principal" class="container py-5">
+    <section class="form-panel mx-auto rounded-3" style="max-width: 36rem;" aria-labelledby="perfil-title">
+      <h1 id="perfil-title" class="h2 fw-bold" th:text="#{perfil.titulo}">Mi sesión</h1>
+      <!-- Solo lo necesario: nombre y rol legible. Nunca contraseñas, hashes, cookies ni ids de sesión. -->
+      <dl class="row my-4">
+        <dt class="col-sm-4" th:text="#{perfil.usuario}">Usuario</dt>
+        <dd class="col-sm-8" th:text="${security.username}">admin</dd>
+        <dt class="col-sm-4" th:text="#{perfil.rol}">Rol</dt>
+        <dd class="col-sm-8" th:text="${security.roleLabel()}">Administrador</dd>
+      </dl>
+      <p class="small text-body-secondary" th:text="#{perfil.explicacion}">
+        Estos datos vienen del SecurityContext.
+      </p>
+      <a th:if="${security.admin}" class="btn btn-primary" href="/admin/productos"
+        th:href="@{/admin/productos}" th:text="#{accion.volver}">Volver al listado</a>
+    </section>
+  </main>
+
+  <footer th:replace="~{fragments/layout :: pie}"></footer>
+</body>
+</html>

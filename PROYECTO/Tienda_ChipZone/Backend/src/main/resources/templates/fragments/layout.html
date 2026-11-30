@@ -32,6 +32,9 @@
     <!-- Sesión del panel: el cierre de sesión siempre va por POST (th:action añade el token CSRF) -->
     <div th:if="${security != null and security.authenticated}"
       class="d-flex flex-wrap align-items-center gap-3">
+      <a class="link-body-emphasis text-decoration-none" href="/perfil" th:href="@{/perfil}"
+        th:classappend="${activo == 'perfil'} ? 'fw-bold'"
+        th:attr="aria-current=${activo == 'perfil'} ? 'page'" th:text="#{nav.perfil}">Mi sesión</a>
       <span class="small text-body-secondary">
         <span th:text="${security.roleLabel()}">Administrador</span>:
         <strong th:text="${security.username}">admin</strong>

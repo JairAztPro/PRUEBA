@@ -1,6 +1,7 @@
 package pe.edu.utp.chipzone.security;
 
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.never;
@@ -12,6 +13,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.view;
 
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
@@ -26,12 +28,14 @@ import org.springframework.test.web.servlet.MockMvc;
 import pe.edu.utp.chipzone.config.JwtConfig;
 import pe.edu.utp.chipzone.config.SecurityConfig;
 import pe.edu.utp.chipzone.controller.LoginController;
+import pe.edu.utp.chipzone.controller.PerfilController;
 import pe.edu.utp.chipzone.controller.PortalController;
 import pe.edu.utp.chipzone.controller.ProductoVistaController;
 import pe.edu.utp.chipzone.service.ProductoService;
 
 /** Panel Thymeleaf: solo ADMIN entra a /admin; formulario de login, logout por POST y CSRF. */
-@WebMvcTest({ProductoVistaController.class, PortalController.class, LoginController.class})
+@WebMvcTest({ProductoVistaController.class, PortalController.class, LoginController.class,
+        PerfilController.class})
 @Import({SecurityConfig.class, JwtConfig.class})
 @TestPropertySource(locations = "classpath:jwt-test.properties")
 class WebSecurityTests {
@@ -96,5 +100,35 @@ class WebSecurityTests {
     void fotosDeProductoSonPublicas() throws Exception {
         mvc.perform(get("/img/productos/1-rog-strix-b550-f.png"))
                 .andExpect(status().isOk());
+    }
+
+    // ---- Retos de las semanas 13 y 14: página privada /perfil ----
+
+    @Test
+    void perfilAnonimoRedirigeAlLogin() throws Exception {
+        mvc.perform(get("/perfil"))
+                .andExpect(status().isFound())
+                .andExpect(redirectedUrl("/login"));
+    }
+
+    @Test
+    void perfilDeClienteMuestraSoloNombreYRol() throws Exception {
+        mvc.perform(get("/perfil").with(user("ana@correo.pe").password("no-se-muestra").roles("CLIENTE")))
+                .andExpect(status().isOk())
+                .andExpect(view().name("perfil"))
+                .andExpect(content().string(containsString("ana@correo.pe")))
+                .andExpect(content().string(containsString("Cliente")))
+                .andExpect(content().string(not(containsString("ROLE_"))))
+                .andExpect(content().string(not(containsString("no-se-muestra"))))
+                .andExpect(content().string(not(containsString("JSESSIONID"))));
+    }
+
+    @Test
+    void perfilDeAdminMuestraSuRol() throws Exception {
+        mvc.perform(get("/perfil").with(user("admin").roles("ADMIN")))
+                .andExpect(status().isOk())
+                .andExpect(view().name("perfil"))
+                .andExpect(content().string(containsString("Administrador")))
+                .andExpect(content().string(containsString("Mi sesión")));
     }
 }

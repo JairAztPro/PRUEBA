@@ -37,7 +37,9 @@ import pe.edu.utp.chipzone.config.JwtConfig;
 import pe.edu.utp.chipzone.config.SecurityConfig;
 import pe.edu.utp.chipzone.controller.AuthController;
 import pe.edu.utp.chipzone.controller.ProductoController;
+import pe.edu.utp.chipzone.dto.CategoriaConteoDto;
 import pe.edu.utp.chipzone.dto.ProductoDto;
+import pe.edu.utp.chipzone.dto.ResumenProductosDto;
 import pe.edu.utp.chipzone.dto.ProductoInputDto;
 import pe.edu.utp.chipzone.security.service.RegistroService;
 import pe.edu.utp.chipzone.security.service.TokenService;
@@ -72,6 +74,8 @@ class ApiSecurityTests {
                 89, null, true, null, null, List.of(), List.of(), List.of());
         given(service.buscar("", "")).willReturn(List.of(mouse));
         given(service.crear(any(ProductoInputDto.class))).willReturn(mouse);
+        given(service.resumen()).willReturn(new ResumenProductosDto(3L, List.of(
+                new CategoriaConteoDto("accesorios", 2L), new CategoriaConteoDto("gaming", 1L))));
     }
 
     private String firmar(JwtEncoder firmante, String audiencia, Instant emitido, Instant vence,
@@ -173,5 +177,36 @@ class ApiSecurityTests {
                         .header("Origin", "http://sitio-desconocido.example")
                         .header("Access-Control-Request-Method", "POST"))
                 .andExpect(status().isForbidden());
+    }
+
+    // ---- Reto de la semana 15: GET /api/v1/productos/resumen ----
+
+    @Test
+    void resumenExigeTokenDeClienteOAdmin() throws Exception {
+        mvc.perform(get("/api/v1/productos/resumen"))
+                .andExpect(status().isUnauthorized());
+
+        for (List<String> roles : List.of(CLIENTE, ADMIN)) {
+            mvc.perform(get("/api/v1/productos/resumen").header("Authorization", token(roles)))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.total").value(3))
+                    .andExpect(jsonPath("$.porCategoria[0].categoria").value("accesorios"))
+                    .andExpect(jsonPath("$.porCategoria[0].cantidad").value(2));
+        }
+    }
+
+    @Test
+    void resumenRechazaTokenDeOtraAudienciaOFirma() throws Exception {
+        Instant ahora = Instant.now().truncatedTo(ChronoUnit.SECONDS);
+        JwtEncoder otraClave = NimbusJwtEncoder.withSecretKey(new SecretKeySpec(
+                "otra-clave-de-32-bytes-para-test!".getBytes(), "HmacSHA256"))
+                .algorithm(MacAlgorithm.HS256).build();
+
+        mvc.perform(get("/api/v1/productos/resumen")
+                        .header("Authorization", firmar(encoder, "otra-api", ahora, ahora.plusSeconds(600), CLIENTE)))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/v1/productos/resumen")
+                        .header("Authorization", firmar(otraClave, AUDIENCE, ahora, ahora.plusSeconds(600), CLIENTE)))
+                .andExpect(status().isUnauthorized());
     }
 }

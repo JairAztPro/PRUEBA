@@ -25,12 +25,14 @@
         <div class="mb-3">
           <label class="form-label" for="username" th:text="#{login.usuario}">Usuario</label>
           <input class="form-control" id="username" name="username" type="text"
-            autocomplete="username" required autofocus maxlength="120">
+            autocomplete="username" required autofocus maxlength="120"
+            placeholder="Ej. admin">
         </div>
         <div class="mb-4">
           <label class="form-label" for="password" th:text="#{login.clave}">Contraseña</label>
           <input class="form-control" id="password" name="password" type="password"
-            autocomplete="current-password" required maxlength="72">
+            autocomplete="current-password" required maxlength="72"
+            placeholder="Tu contraseña">
         </div>
         <button class="btn btn-primary w-100" type="submit" th:text="#{login.boton}">Ingresar</button>
       </form>

@@ -93,7 +93,7 @@ Deja esta terminal abierta mientras usas el proyecto. Para detener el backend: *
 ### Panel de administración
 
 Abre <http://localhost:8080/login> e ingresa con usuario **`admin`** y la clave del paso 4.
-Desde ahí se crean, editan y eliminan productos.
+Desde ahí se crean, editan y eliminan productos. En **Mi sesión** (<http://localhost:8080/perfil>) se ve el usuario y su rol.
 
 ### Tienda (frontend)
 
@@ -117,7 +117,7 @@ cd Backend
 .\mvnw.cmd clean test
 ```
 
-Resultado esperado: `Tests run: 104, Failures: 0, Errors: 0` y `BUILD SUCCESS`.
+Resultado esperado: `Tests run: 113, Failures: 0, Errors: 0` y `BUILD SUCCESS`.
 Las pruebas usan su propia base (`bd_chipzone_test`): no cambian tus productos ni tus cuentas.
 
 ## 7. Probar la seguridad de la API a mano
@@ -169,6 +169,13 @@ Probar DELETE "http://localhost:8080/api/v1/productos/$id" $null      # esperado
 Probar DELETE "http://localhost:8080/api/v1/productos/$id" $cliente   # esperado: DELETE -> 403
 Probar DELETE "http://localhost:8080/api/v1/productos/$id" $admin     # esperado: DELETE -> 204
 Probar GET "http://localhost:8080/api/v1/productos/$id" $null         # esperado: GET -> 404 (ya no existe)
+```
+
+**e) Resumen del catálogo (exige sesión)**
+
+```powershell
+Probar GET http://localhost:8080/api/v1/productos/resumen $null      # esperado: GET -> 401
+Probar GET http://localhost:8080/api/v1/productos/resumen $cliente   # esperado: GET -> 200 y el total por categoría
 ```
 
 Leer el catálogo (`GET /api/v1/productos`) no necesita token: la tienda es pública.

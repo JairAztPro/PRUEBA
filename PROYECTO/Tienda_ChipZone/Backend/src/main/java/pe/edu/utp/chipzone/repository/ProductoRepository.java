@@ -6,6 +6,7 @@ import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import pe.edu.utp.chipzone.dto.CategoriaConteoDto;
 import pe.edu.utp.chipzone.entity.Producto;
 
 public interface ProductoRepository extends JpaRepository<Producto, Long> {
@@ -25,6 +26,15 @@ public interface ProductoRepository extends JpaRepository<Producto, Long> {
 
     @Query("select p from Producto p join fetch p.categoria where p.id = :id")
     Optional<Producto> buscarConCategoria(@Param("id") Long id);
+
+    /** Cantidad de productos por categoría, calculada en la base (una sola consulta). */
+    @Query("""
+            select new pe.edu.utp.chipzone.dto.CategoriaConteoDto(c.nombre, count(p))
+            from Producto p join p.categoria c
+            group by c.nombre
+            order by c.nombre
+            """)
+    List<CategoriaConteoDto> contarPorCategoria();
 
     boolean existsByNombreIgnoreCase(String nombre);
 

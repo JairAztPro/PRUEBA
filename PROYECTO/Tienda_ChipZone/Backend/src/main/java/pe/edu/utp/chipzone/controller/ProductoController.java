@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.util.UriComponentsBuilder;
 import pe.edu.utp.chipzone.dto.ProductoDto;
+import pe.edu.utp.chipzone.dto.ResumenProductosDto;
 import pe.edu.utp.chipzone.dto.ProductoInputDto;
 import pe.edu.utp.chipzone.exception.InvalidProductoDataException;
 import pe.edu.utp.chipzone.exception.ProductoNotFoundException;
@@ -45,6 +46,12 @@ public class ProductoController {
             throw new InvalidProductoDataException("Consulta demasiado larga");
         }
         return service.buscar(q, categoria);
+    }
+
+    /** Reto semana 15: requiere un JWT de CLIENTE o ADMIN (ver SecurityConfig). */
+    @GetMapping("/resumen")
+    public ResumenProductosDto resumen() {
+        return service.resumen();
     }
 
     @GetMapping("/{id}")
