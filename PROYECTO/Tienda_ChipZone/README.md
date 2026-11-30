@@ -1,25 +1,192 @@
 # Tienda ChipZone
 
-Proyecto grupal de Marcos de Desarrollo Web: tienda online de articulos tecnologicos.
+Tienda online de artículos tecnológicos (Marcos de Desarrollo Web).
 
 ```
 Tienda_ChipZone/
-├── Frontend/   HTML, CSS y JavaScript de la tienda
-└── Backend/    Spring Boot: API REST + panel Thymeleaf
+├── Backend/    Spring Boot: API REST, panel de administración y seguridad
+└── Frontend/   Tienda para el cliente (HTML, CSS y JavaScript)
 ```
 
-## Como ejecutarlo
-1. **Base de datos**, elegir una opcion:
-   - **XAMPP (por defecto):** iniciar MySQL en XAMPP y tener creada la base `bd_chipzone`. No hay que configurar nada mas.
-   - **Docker:** dentro de `Backend`, `cp .env.example .env`, editar las claves y ejecutar `docker compose up -d mysql`
-     (puerto 3307). En la terminal definir `SPRING_PROFILES_ACTIVE=docker`, `DB_USER` y `DB_PASSWORD`.
-2. **Backend** (abrir la carpeta `Backend` en el IDE, o en una terminal dentro de ella):
-   ```
-   .\mvnw.cmd spring-boot:run
-   ```
-   - API: http://localhost:8080/api/v1/productos
-   - Panel: http://localhost:8080/admin/productos
-3. **Frontend**: abrir `Frontend/html/productos-api.html` con Live Server (puerto 5500).
-   Debe listar los productos que entrega el backend.
+Todo se hace desde **Visual Studio Code**. XAMPP se usa aparte, solo para la base de datos.
 
-Detalles, pruebas y matriz de resultados: `Backend/README.md`.
+---
+
+## 1. Lo que necesitas (una sola vez)
+
+| Programa | Para qué | Cómo comprobarlo |
+|---|---|---|
+| **JDK 21** | Ejecutar el backend | En la terminal: `echo $env:JAVA_HOME` debe mostrar la carpeta del JDK 21 |
+| **XAMPP** | Base de datos MySQL | El panel de XAMPP abre y MySQL inicia |
+| **Visual Studio Code** | Abrir el proyecto y las terminales | |
+| Extensión **Live Server** (Ritwick Dey) | Abrir la tienda en el navegador | En VS Code: Extensiones → buscar "Live Server" → Instalar |
+
+No hace falta instalar Maven: el proyecto trae `mvnw.cmd`.
+
+> `mvnw.cmd` usa el JDK de `JAVA_HOME`. Si sale vacío o apunta a un JDK menor que 21, en cada terminal nueva ejecuta antes:
+> `$env:JAVA_HOME = 'C:\Program Files\Java\jdk-21'` (ajusta la ruta a la carpeta de tu JDK 21).
+
+## 2. Preparar la base de datos (XAMPP)
+
+1. Abre XAMPP y pulsa **Start** en **Apache** y **MySQL**.
+2. Entra a <http://localhost/phpmyadmin>, abre la pestaña **SQL**, pega este script y pulsa **Continuar**:
+
+   ```sql
+   DROP DATABASE IF EXISTS bd_chipzone;
+   CREATE DATABASE bd_chipzone CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+   ```
+
+   - Si **no tienes** la base `bd_chipzone`, el script solo la crea.
+   - Si **ya la tienes de una versión anterior** del proyecto, el script la borra y la crea vacía.
+     Hazlo así: una base vieja puede tener otras tablas o migraciones y el backend no arrancaría.
+   - No crees tablas a mano. Al arrancar, el backend crea las tablas y carga los 53 productos.
+
+La base de pruebas (`bd_chipzone_test`) se crea sola cuando ejecutas las pruebas.
+
+## 3. Abrir el proyecto en VS Code
+
+1. **Archivo → Abrir carpeta…** y elige la carpeta `Tienda_ChipZone` (la que contiene `Backend` y `Frontend`).
+2. Abre una terminal: **Terminal → Nueva terminal**. Debe ser **PowerShell** (aparece `PS` al inicio de la línea).
+3. Entra al backend:
+
+   ```powershell
+   cd Backend
+   ```
+
+   Todos los comandos `.\mvnw.cmd` se ejecutan **dentro de `Backend`**. Si ves "no se reconoce como nombre de un cmdlet",
+   estás en otra carpeta: vuelve a hacer `cd Backend`.
+
+## 4. Arrancar el backend
+
+### La primera vez: crear la cuenta del administrador
+
+```powershell
+$p = Read-Host 'Clave del administrador' -AsSecureString
+$env:CHIPZONE_ADMIN_PASSWORD = [System.Net.NetworkCredential]::new('', $p).Password
+.\mvnw.cmd spring-boot:run
+```
+
+- Al escribir la clave no se ve nada en pantalla; es normal. Debe tener **12 caracteres o más**.
+- Espera hasta ver estas líneas (la primera vez tarda porque descarga dependencias):
+
+  ```
+  chipzone disponible en http://localhost:8080
+  Cuenta 'admin' del panel creada con rol ADMIN.
+  ```
+
+- La cuenta queda guardada en la base. Si la creas con una clave y luego arrancas con otra, **no cambia**:
+  para empezar de cero, repite el script del paso 2.
+
+### Las siguientes veces
+
+```powershell
+.\mvnw.cmd spring-boot:run
+```
+
+Deja esta terminal abierta mientras usas el proyecto. Para detener el backend: **Ctrl + C** en esa terminal.
+
+> Aviso esperado en el log: `CHIPZONE_JWT_SECRET_B64 no está definida`. Significa que, al reiniciar el backend,
+> los clientes de la tienda deben volver a iniciar sesión. No impide nada.
+
+## 5. Usar el proyecto
+
+### Panel de administración
+
+Abre <http://localhost:8080/login> e ingresa con usuario **`admin`** y la clave del paso 4.
+Desde ahí se crean, editan y eliminan productos.
+
+### Tienda (frontend)
+
+1. En el explorador de VS Code abre `Frontend/html/inicio.html`.
+2. Clic derecho dentro del archivo → **Open with Live Server**. Se abre en `http://127.0.0.1:5501`.
+3. En **Mi cuenta** crea una cuenta de cliente. Con ella puedes iniciar sesión y pagar en el carrito.
+
+El backend debe estar encendido: la tienda toma los productos y las cuentas de él.
+
+| Cuenta | Dónde entra | Qué puede hacer |
+|---|---|---|
+| Cliente (se registra en la tienda) | Tienda | Comprar. Si intenta entrar al panel, recibe "403". |
+| `admin` | Panel (`/login`) | Gestionar productos. La tienda no la acepta: para comprar, crea una cuenta de cliente aparte. |
+
+## 6. Ejecutar las pruebas
+
+Con XAMPP encendido, abre **otra terminal** (el ícono **+** del panel de terminales) y ejecuta:
+
+```powershell
+cd Backend
+.\mvnw.cmd clean test
+```
+
+Resultado esperado: `Tests run: 104, Failures: 0, Errors: 0` y `BUILD SUCCESS`.
+Las pruebas usan su propia base (`bd_chipzone_test`): no cambian tus productos ni tus cuentas.
+
+## 7. Probar la seguridad de la API a mano
+
+Con el backend encendido, en otra terminal de PowerShell. Copia los bloques **en orden**.
+
+**a) Función para ver el código de cada respuesta**
+
+```powershell
+function Probar($metodo, $url, $token) {
+  $cabeceras = @{}; if ($token) { $cabeceras.Authorization = "Bearer $token" }
+  $cuerpo = $null; if ($metodo -eq 'POST') {
+    $cuerpo = '{"nombre":"Producto de prueba API","marca":"msi","categoriaId":1,"precio":99,"stock":true}' }
+  try {
+    $r = Invoke-WebRequest -Method $metodo -Uri $url -Headers $cabeceras -Body $cuerpo `
+         -ContentType 'application/json' -UseBasicParsing
+    "$metodo -> $($r.StatusCode)"; return $r.Content
+  } catch { "$metodo -> $([int]$_.Exception.Response.StatusCode)" }
+}
+function Token($usuario) {
+  $c = Read-Host "Clave de $usuario" -AsSecureString
+  $cuerpo = @{ username = $usuario; password = [System.Net.NetworkCredential]::new('', $c).Password } | ConvertTo-Json
+  (Invoke-RestMethod -Method Post -Uri http://localhost:8080/api/v1/auth/login `
+     -ContentType 'application/json' -Body $cuerpo).access_token
+}
+```
+
+**b) Obtener los tokens** (cambia el correo por el de tu cuenta de cliente)
+
+```powershell
+$cliente = Token 'correo-del-cliente@gmail.com'
+$admin = Token 'admin'
+```
+
+**c) Crear un producto de prueba: sin token, como cliente y como admin**
+
+```powershell
+Probar POST http://localhost:8080/api/v1/productos $null      # esperado: POST -> 401
+Probar POST http://localhost:8080/api/v1/productos $cliente   # esperado: POST -> 403
+$creado = Probar POST http://localhost:8080/api/v1/productos $admin
+$creado                                                       # esperado: POST -> 201 y el JSON del producto
+$id = ($creado[1] | ConvertFrom-Json).id
+```
+
+**d) Borrar ese mismo producto: sin token, como cliente y como admin**
+
+```powershell
+Probar DELETE "http://localhost:8080/api/v1/productos/$id" $null      # esperado: DELETE -> 401
+Probar DELETE "http://localhost:8080/api/v1/productos/$id" $cliente   # esperado: DELETE -> 403
+Probar DELETE "http://localhost:8080/api/v1/productos/$id" $admin     # esperado: DELETE -> 204
+Probar GET "http://localhost:8080/api/v1/productos/$id" $null         # esperado: GET -> 404 (ya no existe)
+```
+
+Leer el catálogo (`GET /api/v1/productos`) no necesita token: la tienda es pública.
+Si en el paso c) sale `POST -> 409`, el producto de prueba quedó de un intento anterior: elimínalo desde el panel y repite.
+Los tokens duran 2 horas; si sale `401` con un token que antes funcionaba, repite el paso b).
+
+## 8. Problemas frecuentes
+
+| Mensaje | Causa | Solución |
+|---|---|---|
+| `mvnw.cmd no se reconoce` | La terminal no está en `Backend` | `cd Backend` |
+| `Communications link failure` / `Connection refused` | MySQL de XAMPP apagado | Start en MySQL (XAMPP) |
+| `Unknown database 'bd_chipzone'` | Falta crear la base | Script del paso 2 |
+| `Validate failed: Migrations have failed validation` | Base de una versión anterior | Script del paso 2 (la borra y la crea) |
+| El log se detiene y el navegador dice "rechazó la conexión" | Hiciste clic dentro de la terminal y quedó en modo selección, que pausa el programa | Pulsa Enter o Esc en esa terminal |
+| `Port 8080 was already in use` | El backend ya está corriendo en otra terminal | Ctrl + C en esa terminal, o usa la que ya está abierta |
+| La tienda dice "¿Está encendido el backend?" | Backend apagado o aún arrancando | Espera la línea `chipzone disponible en http://localhost:8080` |
+| No aparece `Cuenta 'admin' del panel creada` | La cuenta ya existía, o faltó definir la clave | Si no recuerdas la clave: script del paso 2 y repite el paso 4 |
+| `release version 21 not supported` / `invalid target release: 21` | `JAVA_HOME` apunta a un JDK menor que 21 | Define `JAVA_HOME` (paso 1) en esa terminal |
+
+Detalles técnicos (rutas, migraciones, variables y matriz de pruebas): `Backend/README.md`.

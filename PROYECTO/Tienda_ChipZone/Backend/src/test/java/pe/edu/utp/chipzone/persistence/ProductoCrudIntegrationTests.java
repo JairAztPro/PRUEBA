@@ -14,6 +14,7 @@ import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.annotation.Transactional;
 import pe.edu.utp.chipzone.dto.ProductoDto;
 import pe.edu.utp.chipzone.dto.ProductoInputDto;
@@ -29,6 +30,7 @@ import pe.edu.utp.chipzone.exception.CategoriaNotFoundException;
  * automatico tras cada prueba, asi el catalogo de 53 productos queda intacto.
  */
 @SpringBootTest
+@ActiveProfiles("test")
 @Transactional
 class ProductoCrudIntegrationTests {
 

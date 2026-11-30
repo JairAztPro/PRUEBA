@@ -18,6 +18,8 @@
       <span th:text="#{app.nombre}">ChipZone</span>
       <small class="text-body-secondary" th:text="#{app.panel}">Panel</small>
     </a>
+    <!-- Enlaces del panel: solo para ADMIN (un cliente solo vería páginas 403) -->
+    <th:block th:if="${security != null and security.admin}">
     <a class="link-body-emphasis text-decoration-none" href="/admin/productos"
       th:href="@{/admin/productos}" th:classappend="${activo == 'productos'} ? 'fw-bold'"
       th:attr="aria-current=${activo == 'productos'} ? 'page'" th:text="#{nav.productos}">Productos</a>
@@ -26,6 +28,18 @@
       th:attr="aria-current=${activo == 'nuevo'} ? 'page'" th:text="#{nav.nuevo}">Nuevo producto</a>
     <a class="link-body-emphasis text-decoration-none" href="/api/v1/productos"
       th:href="@{/api/v1/productos}" th:text="#{nav.api}">API JSON</a>
+    </th:block>
+    <!-- Sesión del panel: el cierre de sesión siempre va por POST (th:action añade el token CSRF) -->
+    <div th:if="${security != null and security.authenticated}"
+      class="d-flex flex-wrap align-items-center gap-3">
+      <span class="small text-body-secondary">
+        <span th:text="${security.roleLabel()}">Administrador</span>:
+        <strong th:text="${security.username}">admin</strong>
+      </span>
+      <form method="post" th:action="@{/logout}" class="m-0">
+        <button class="btn btn-sm btn-outline-secondary" type="submit" th:text="#{nav.salir}">Cerrar sesión</button>
+      </form>
+    </div>
   </nav>
 </header>
 

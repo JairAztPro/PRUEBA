@@ -1,72 +1,123 @@
 "use strict";
 
-// Sesión de usuario de ChipZone (simulada en el navegador).
-// El backend todavía no tiene usuarios ni autenticación, así que las cuentas se guardan en
-// localStorage y la contraseña se guarda como hash SHA-256 (nunca en texto plano).
-// Esto sirve para la demostración académica; una tienda real necesita autenticación en el servidor.
+// Sesión de clientes de ChipZone contra el backend (Spring Security + JWT).
+// - Registro:  POST /api/v1/auth/registro  -> crea una cuenta CLIENTE (la clave se guarda como BCrypt)
+// - Ingreso:   POST /api/v1/auth/login     -> devuelve un token JWT firmado (dura 2 horas)
+// - Mi cuenta: GET  /api/v1/auth/yo        -> datos de la cuenta, con "Authorization: Bearer <token>"
+// El navegador solo guarda el token, nunca la contraseña.
 const Sesion = (() => {
-    const CLAVE_USUARIOS = "chipzone_usuarios";
-    const CLAVE_SESION = "chipzone_sesion";
+    const CLAVE_TOKEN = "chipzone_token";
 
-    function leer(almacen, clave, defecto) {
+    function leerToken() {
+        return sessionStorage.getItem(CLAVE_TOKEN) ?? localStorage.getItem(CLAVE_TOKEN);
+    }
+
+    // El payload del JWT es JSON en Base64URL. Leerlo aquí solo sirve para mostrar datos;
+    // quien valida la firma y el vencimiento es el backend en cada solicitud.
+    function leerPayload(token) {
         try {
-            return JSON.parse(almacen.getItem(clave) ?? "null") ?? defecto;
+            const base64 = token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+            const json = decodeURIComponent(Array.from(atob(base64),
+                (c) => "%" + c.charCodeAt(0).toString(16).padStart(2, "0")).join(""));
+            return JSON.parse(json);
         } catch {
-            return defecto;
+            return null;
         }
-    }
-
-    async function hash(texto) {
-        const bytes = new TextEncoder().encode(texto);
-        const resumen = await crypto.subtle.digest("SHA-256", bytes);
-        return Array.from(new Uint8Array(resumen))
-            .map((b) => b.toString(16).padStart(2, "0"))
-            .join("");
-    }
-
-    const normalizarCorreo = (correo) => String(correo ?? "").trim().toLowerCase();
-
-    function actual() {
-        return leer(sessionStorage, CLAVE_SESION, null) ?? leer(localStorage, CLAVE_SESION, null);
-    }
-
-    function guardarSesion(usuario, recordar) {
-        const datos = JSON.stringify({ nombre: usuario.nombre, correo: usuario.correo });
-        sessionStorage.removeItem(CLAVE_SESION);
-        localStorage.removeItem(CLAVE_SESION);
-        (recordar ? localStorage : sessionStorage).setItem(CLAVE_SESION, datos);
-    }
-
-    async function registrar({ nombre, correo, pass }) {
-        const usuarios = leer(localStorage, CLAVE_USUARIOS, []);
-        const email = normalizarCorreo(correo);
-        if (usuarios.some((u) => u.correo === email)) {
-            return { ok: false, error: "Ya existe una cuenta con ese correo." };
-        }
-        const usuario = { nombre: nombre.trim(), correo: email, hash: await hash(pass) };
-        usuarios.push(usuario);
-        localStorage.setItem(CLAVE_USUARIOS, JSON.stringify(usuarios));
-        guardarSesion(usuario, false);
-        return { ok: true, usuario };
-    }
-
-    async function iniciar(correo, pass, recordar) {
-        const email = normalizarCorreo(correo);
-        const usuario = leer(localStorage, CLAVE_USUARIOS, []).find((u) => u.correo === email);
-        // Mismo mensaje si falla el correo o la contraseña: no revela qué correos existen
-        if (!usuario || usuario.hash !== (await hash(pass))) {
-            return { ok: false, error: "Correo o contraseña incorrectos. Si no tienes cuenta, crea una." };
-        }
-        guardarSesion(usuario, recordar);
-        return { ok: true, usuario };
     }
 
     function cerrar() {
-        sessionStorage.removeItem(CLAVE_SESION);
-        localStorage.removeItem(CLAVE_SESION);
+        sessionStorage.removeItem(CLAVE_TOKEN);
+        localStorage.removeItem(CLAVE_TOKEN);
+        document.dispatchEvent(new CustomEvent("sesion:cambio"));
     }
 
-    return { actual, registrar, iniciar, cerrar };
+    /** Usuario con sesión vigente ({nombre, correo, roles}) o null. */
+    function actual() {
+        const token = leerToken();
+        if (!token) return null;
+        const datos = leerPayload(token);
+        if (!datos || !datos.exp || datos.exp * 1000 <= Date.now()) {
+            sessionStorage.removeItem(CLAVE_TOKEN);
+            localStorage.removeItem(CLAVE_TOKEN);
+            return null;
+        }
+        return { nombre: datos.nombre ?? datos.sub, correo: datos.sub, roles: datos.roles ?? [] };
+    }
+
+    /** Cabecera Authorization para llamadas a la API que exigen sesión. */
+    function cabeceraAuth() {
+        const token = actual() ? leerToken() : null;
+        return token ? { Authorization: `Bearer ${token}` } : {};
+    }
+
+    async function enviar(ruta, cuerpo) {
+        try {
+            return await fetch(`${API_URL}${ruta}`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json", Accept: "application/json" },
+                body: JSON.stringify(cuerpo)
+            });
+        } catch {
+            return null; // backend apagado o sin red
+        }
+    }
+
+    const SIN_SERVIDOR = "No se pudo conectar con el servidor. ¿Está encendido el backend?";
+
+    async function iniciar(correo, pass, recordar) {
+        const respuesta = await enviar("/api/v1/auth/login", { username: correo, password: pass });
+        if (!respuesta) return { ok: false, error: SIN_SERVIDOR };
+        if (respuesta.status === 401 || respuesta.status === 400) {
+            // Mismo mensaje si falla el correo o la contraseña: no revela qué correos existen
+            return { ok: false, error: "Correo o contraseña incorrectos. Si no tienes cuenta, crea una." };
+        }
+        if (!respuesta.ok) return { ok: false, error: "No se pudo iniciar sesión. Inténtalo otra vez." };
+
+        const { access_token: token } = await respuesta.json();
+        const datos = leerPayload(token);
+        // Las cuentas ADMIN son del panel, no de la tienda (una cuenta = un rol)
+        if (!datos?.roles?.includes("ROLE_CLIENTE")) {
+            return { ok: false, error: "Esta cuenta es del panel de administración. Ingresa en " + API_URL + "/login" };
+        }
+        sessionStorage.removeItem(CLAVE_TOKEN);
+        localStorage.removeItem(CLAVE_TOKEN);
+        (recordar ? localStorage : sessionStorage).setItem(CLAVE_TOKEN, token);
+        document.dispatchEvent(new CustomEvent("sesion:cambio"));
+        return { ok: true, usuario: actual() };
+    }
+
+    async function registrar({ nombre, correo, pass }) {
+        const respuesta = await enviar("/api/v1/auth/registro", { nombre, correo, password: pass });
+        if (!respuesta) return { ok: false, error: SIN_SERVIDOR };
+        if (respuesta.status === 409) return { ok: false, error: "Ya existe una cuenta con ese correo." };
+        if (respuesta.status === 400) {
+            const problema = await respuesta.json().catch(() => ({}));
+            const primero = Object.values(problema.errors ?? {})[0]?.[0];
+            return { ok: false, error: primero ?? "Revisa los datos del formulario." };
+        }
+        if (!respuesta.ok) return { ok: false, error: "No se pudo crear la cuenta. Inténtalo otra vez." };
+        // La cuenta nueva entra directamente
+        return iniciar(correo, pass, false);
+    }
+
+    /** Datos de la cuenta según el backend; null si el token ya no es válido. */
+    async function cuenta() {
+        if (!actual()) return null;
+        try {
+            const respuesta = await fetch(`${API_URL}/api/v1/auth/yo`, {
+                headers: { Accept: "application/json", ...cabeceraAuth() }
+            });
+            if (respuesta.status === 401) {
+                cerrar(); // token vencido o firmado con otra clave (backend reiniciado)
+                return null;
+            }
+            return respuesta.ok ? respuesta.json() : null;
+        } catch {
+            return null;
+        }
+    }
+
+    return { actual, registrar, iniciar, cerrar, cuenta, cabeceraAuth };
 })();
 
 (function conectarInterfaz() {
@@ -93,10 +144,7 @@ const Sesion = (() => {
         salir.type = "button";
         salir.className = "btn btn-outline-light btn-sm";
         salir.textContent = "Cerrar sesión";
-        salir.addEventListener("click", () => {
-            Sesion.cerrar();
-            pintarCabecera();
-        });
+        salir.addEventListener("click", () => Sesion.cerrar());
 
         zona.append(saludo, salir);
         botonIniciar.after(zona);
@@ -116,11 +164,16 @@ const Sesion = (() => {
 
     const limpiarError = (formulario) => formulario.querySelector("[data-aviso]")?.remove();
 
+    function ocupado(formulario, si) {
+        const boton = formulario.querySelector('[type="submit"]');
+        if (boton) boton.disabled = si;
+        formulario.setAttribute("aria-busy", String(si));
+    }
+
     function terminar(formulario) {
         formulario.reset();
         formulario.classList.remove("was-validated");
         if (modal && window.bootstrap) bootstrap.Modal.getInstance(modal)?.hide();
-        pintarCabecera();
     }
 
     const formLogin = document.getElementById("formLogin");
@@ -132,10 +185,12 @@ const Sesion = (() => {
             formLogin.querySelector(":invalid")?.focus();
             return;
         }
+        ocupado(formLogin, true);
         const resultado = await Sesion.iniciar(
             document.getElementById("loginEmail").value,
             document.getElementById("loginPass").value,
-            document.getElementById("rememberMe").checked);
+            document.getElementById("rememberMe")?.checked ?? false);
+        ocupado(formLogin, false);
         if (!resultado.ok) {
             mostrarError(formLogin, resultado.error);
             return;
@@ -160,12 +215,15 @@ const Sesion = (() => {
             formRegistro.querySelector(":invalid")?.focus();
             return;
         }
-        const nombre = document.getElementById("regNombres").value;
+        const nombre = [document.getElementById("regNombres").value, document.getElementById("regApellidos")?.value]
+            .map((t) => (t ?? "").trim()).filter(Boolean).join(" ");
+        ocupado(formRegistro, true);
         const resultado = await Sesion.registrar({
             nombre,
             correo: document.getElementById("regCorreo").value,
             pass: regPass.value,
         });
+        ocupado(formRegistro, false);
         if (!resultado.ok) {
             mostrarError(formRegistro, resultado.error);
             return;
@@ -173,5 +231,6 @@ const Sesion = (() => {
         terminar(formRegistro); // la cuenta nueva ya queda con la sesión iniciada
     });
 
+    document.addEventListener("sesion:cambio", pintarCabecera);
     pintarCabecera();
 })();

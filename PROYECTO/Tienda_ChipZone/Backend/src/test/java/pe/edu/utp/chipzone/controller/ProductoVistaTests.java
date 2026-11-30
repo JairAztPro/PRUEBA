@@ -4,6 +4,7 @@ import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.not;
 import static org.mockito.ArgumentMatchers.any;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.willThrow;
@@ -25,6 +26,12 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.security.core.userdetails.UserDetailsService;
+import org.springframework.security.test.context.support.WithMockUser;
+import org.springframework.test.context.TestPropertySource;
+import pe.edu.utp.chipzone.config.JwtConfig;
+import pe.edu.utp.chipzone.config.SecurityConfig;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import pe.edu.utp.chipzone.dto.ProductoDto;
@@ -36,7 +43,14 @@ import pe.edu.utp.chipzone.dto.CategoriaDto;
 import pe.edu.utp.chipzone.exception.CategoriaNotFoundException;
 
 @WebMvcTest({ProductoVistaController.class, PortalController.class})
+@Import({SecurityConfig.class, JwtConfig.class})
+@TestPropertySource(locations = "classpath:jwt-test.properties")
+@WithMockUser(username = "admin", roles = "ADMIN") // el panel exige ADMIN; la seguridad se prueba en WebSecurityTests
 class ProductoVistaTests {
+
+    @MockitoBean
+    private UserDetailsService users; // requerido por SecurityConfig
+
 
     @Autowired
     private MockMvc mvc;
@@ -192,7 +206,7 @@ class ProductoVistaTests {
                 List.of(), List.of(), List.of());
         given(service.crear(any(ProductoInputDto.class))).willReturn(creado);
 
-        mvc.perform(post("/admin/productos")
+        mvc.perform(post("/admin/productos").with(csrf())
                         .param("nombre", "Mouse Nuevo")
                         .param("marca", "msi")
                         .param("categoriaId", "1")
@@ -207,7 +221,7 @@ class ProductoVistaTests {
         given(service.crear(any(ProductoInputDto.class)))
                 .willThrow(new DuplicateProductoNombreException("ROG Strix B550-F"));
 
-        mvc.perform(post("/admin/productos")
+        mvc.perform(post("/admin/productos").with(csrf())
                         .param("nombre", "ROG Strix B550-F")
                         .param("marca", "asus")
                         .param("categoriaId", "3")
@@ -221,7 +235,7 @@ class ProductoVistaTests {
 
     @Test
     void crearConFormularioVacioMuestraErroresPorCampoSinLlamarAlServicio() throws Exception {
-        mvc.perform(post("/admin/productos"))
+        mvc.perform(post("/admin/productos").with(csrf()))
                 .andExpect(status().isOk())
                 .andExpect(view().name("productos/formulario"))
                 .andExpect(model().attributeHasFieldErrors("form", "nombre", "marca", "categoriaId", "precio"))
@@ -236,7 +250,7 @@ class ProductoVistaTests {
 
     @Test
     void crearConPrecioNoNumericoMuestraErrorEnElCampoSinLlamarAlServicio() throws Exception {
-        mvc.perform(post("/admin/productos")
+        mvc.perform(post("/admin/productos").with(csrf())
                         .param("nombre", "Mouse Nuevo")
                         .param("marca", "msi")
                         .param("categoriaId", "1")
@@ -251,7 +265,7 @@ class ProductoVistaTests {
 
     @Test
     void crearConPrecioCeroYDescuentoFueraDeRangoUsaLasReglasDelDto() throws Exception {
-        mvc.perform(post("/admin/productos")
+        mvc.perform(post("/admin/productos").with(csrf())
                         .param("nombre", "Mouse Nuevo")
                         .param("marca", "msi")
                         .param("categoriaId", "1")
@@ -267,7 +281,7 @@ class ProductoVistaTests {
 
     @Test
     void crearConImagenInvalidaYEspecificacionMalFormadaMarcaEsosCampos() throws Exception {
-        mvc.perform(post("/admin/productos")
+        mvc.perform(post("/admin/productos").with(csrf())
                         .param("nombre", "Mouse Nuevo")
                         .param("marca", "msi")
                         .param("categoriaId", "1")
@@ -276,7 +290,7 @@ class ProductoVistaTests {
                 .andExpect(status().isOk())
                 .andExpect(model().attributeHasFieldErrors("form", "imagenes"));
 
-        mvc.perform(post("/admin/productos")
+        mvc.perform(post("/admin/productos").with(csrf())
                         .param("nombre", "Mouse Nuevo")
                         .param("marca", "msi")
                         .param("categoriaId", "1")
@@ -291,7 +305,7 @@ class ProductoVistaTests {
 
     @Test
     void erroresDeValidacionConservanLoEscritoEnElFormulario() throws Exception {
-        mvc.perform(post("/admin/productos")
+        mvc.perform(post("/admin/productos").with(csrf())
                         .param("nombre", "Mouse Gamer")
                         .param("marca", "msi")
                         .param("categoriaId", "1")
@@ -305,7 +319,7 @@ class ProductoVistaTests {
 
     @Test
     void actualizarConDatosInvalidosVuelveAlFormularioDeEdicion() throws Exception {
-        mvc.perform(post("/admin/productos/2")
+        mvc.perform(post("/admin/productos/2").with(csrf())
                         .param("nombre", "")
                         .param("marca", "msi")
                         .param("categoriaId", "3")
@@ -323,7 +337,7 @@ class ProductoVistaTests {
     void actualizarValidoRedirigeAlDetalleConMensajeFlash() throws Exception {
         given(service.actualizar(eq(2L), any(ProductoInputDto.class))).willReturn(rtx);
 
-        mvc.perform(post("/admin/productos/2")
+        mvc.perform(post("/admin/productos/2").with(csrf())
                         .param("nombre", "RTX 4060 Gaming")
                         .param("marca", "msi")
                         .param("categoriaId", "3")
@@ -335,7 +349,7 @@ class ProductoVistaTests {
 
     @Test
     void eliminarRedirigeAlListadoConMensajeFlash() throws Exception {
-        mvc.perform(post("/admin/productos/2/eliminar"))
+        mvc.perform(post("/admin/productos/2/eliminar").with(csrf()))
                 .andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrl("/admin/productos"))
                 .andExpect(flash().attribute("mensaje", "Producto eliminado correctamente"));
@@ -352,9 +366,9 @@ class ProductoVistaTests {
 
         mvc.perform(get("/admin/productos/999/editar"))
                 .andExpect(status().isNotFound());
-        mvc.perform(post("/admin/productos/999/eliminar"))
+        mvc.perform(post("/admin/productos/999/eliminar").with(csrf()))
                 .andExpect(status().isNotFound());
-        mvc.perform(post("/admin/productos/999")
+        mvc.perform(post("/admin/productos/999").with(csrf())
                         .param("nombre", "X")
                         .param("marca", "x")
                         .param("categoriaId", "1")
@@ -374,7 +388,7 @@ class ProductoVistaTests {
         given(service.crear(any(ProductoInputDto.class)))
                 .willThrow(new CategoriaNotFoundException(99L));
 
-        mvc.perform(post("/admin/productos")
+        mvc.perform(post("/admin/productos").with(csrf())
                         .param("nombre", "Mouse")
                         .param("marca", "msi")
                         .param("categoriaId", "99")

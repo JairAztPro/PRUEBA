@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="es" data-bs-theme="dark" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head(#{login.titulo})}">
+  <meta charset="utf-8">
+  <title>Iniciar sesión</title>
+</head>
+<body class="d-flex flex-column min-vh-100">
+  <a class="visually-hidden-focusable position-absolute p-2 bg-body" href="#contenido-principal"
+    th:text="#{nav.saltar}">Saltar al contenido</a>
+
+  <main id="contenido-principal" class="container py-5">
+    <section class="form-panel mx-auto rounded-3" style="max-width: 28rem;" aria-labelledby="login-title">
+      <p class="text-primary fw-semibold mb-2" th:text="#{app.nombre} + ' · ' + #{app.panel}">ChipZone · Panel</p>
+      <h1 id="login-title" class="h2 fw-bold" th:text="#{login.titulo}">Iniciar sesión</h1>
+      <p class="text-body-secondary" th:text="#{login.intro}">Acceso solo para administradores de la tienda.</p>
+
+      <div class="alert alert-danger" role="alert" th:if="${param.error}" th:text="#{login.error}">
+        El usuario o la contraseña no son correctos.
+      </div>
+      <div class="alert alert-success" role="status" th:if="${param.logout}" th:text="#{login.salida}">
+        La sesión se cerró correctamente.
+      </div>
+
+      <form method="post" th:action="@{/login}">
+        <div class="mb-3">
+          <label class="form-label" for="username" th:text="#{login.usuario}">Usuario</label>
+          <input class="form-control" id="username" name="username" type="text"
+            autocomplete="username" required autofocus maxlength="120">
+        </div>
+        <div class="mb-4">
+          <label class="form-label" for="password" th:text="#{login.clave}">Contraseña</label>
+          <input class="form-control" id="password" name="password" type="password"
+            autocomplete="current-password" required maxlength="72">
+        </div>
+        <button class="btn btn-primary w-100" type="submit" th:text="#{login.boton}">Ingresar</button>
+      </form>
+    </section>
+  </main>
+
+  <footer th:replace="~{fragments/layout :: pie}"></footer>
+</body>
+</html>

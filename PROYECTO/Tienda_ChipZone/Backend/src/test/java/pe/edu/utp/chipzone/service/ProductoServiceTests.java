@@ -7,11 +7,13 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.context.ActiveProfiles;
 import pe.edu.utp.chipzone.dto.CategoriaDto;
 
 
 /** Prueba el servicio contra MySQL real (requiere `docker compose up -d mysql`). */
 @SpringBootTest
+@ActiveProfiles("test")
 class ProductoServiceTests {
 
     @Autowired

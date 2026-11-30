@@ -13,7 +13,9 @@ Tienda_ChipZone/
     ├── ProductoService           logica compartida (lecturas readOnly; crear/actualizar/eliminar transaccionales)
     ├── ProductoMapper            entidad JPA -> DTO                semana 9
     ├── ProductoRepository        acceso a MySQL con Spring Data JPA
-    └── db/migration (Flyway)     V1 esquema, V2 catalogo inicial   semana 9
+    ├── SecurityConfig / JwtConfig  panel con login y sesion; API con JWT   semanas 13-15
+    ├── AuthController            registro e inicio de sesion de clientes   semanas 14-15
+    └── db/migration (Flyway)     V1 a V8
 ```
 
 ## Requisitos
@@ -36,6 +38,7 @@ en ambos casos se llama `bd_chipzone`.
 | `V5__imagenes_locales.sql` | Fotos propias servidas por el backend en `/img/productos/` y limpieza de rutas `/images/...` inexistentes |
 | `V6__productos_reales.sql` | 35 productos de ejemplo pasan a modelos reales (nombre, marca, precio, especificaciones y fotos); el producto 3 pasa a Kingston |
 | `V7__productos_reales_restantes.sql` | Los productos 13, 31 y 39 pasan al modelo real de su foto (Lenovo, JBL y Antryx) |
+| `V8__create_usuarios_y_roles.sql` | Tablas `app_users` y `app_user_roles` (roles `ROLE_CLIENTE` y `ROLE_ADMIN`) |
 
 ### Opcion A: XAMPP (perfil `xampp`, por defecto)
 1. Iniciar MySQL en el panel de XAMPP.
@@ -76,20 +79,55 @@ SELECT installed_rank, version, description, success FROM flyway_schema_history 
 ```
 Con Docker: `docker compose exec mysql mysql -uchipzone_app -p bd_chipzone`.
 
+## Cuentas y roles
+| Rol | Quien | Como se crea | Puede |
+|---|---|---|---|
+| `CLIENTE` | Comprador de la tienda | Se registra en la tienda (`Mi cuenta`) | Iniciar sesion, ver su cuenta y pagar en el carrito |
+| `ADMIN` | Administrador | Al arrancar el backend, con variables de entorno | Entrar al panel `/admin` y crear, editar o eliminar productos |
+
+Una cuenta tiene un solo rol: el administrador usa una cuenta de cliente aparte si quiere comprar.
+Las contraseñas se guardan solo como hash BCrypt.
+
+| Variable | Uso |
+|---|---|
+| `CHIPZONE_ADMIN_USER` | Usuario del panel. Por defecto: `admin`. |
+| `CHIPZONE_ADMIN_PASSWORD` | Clave del panel (12 a 72 caracteres). Solo se necesita la primera vez: si la cuenta ya existe, no se modifica. |
+| `CHIPZONE_JWT_SECRET_B64` | Opcional. Clave de 32 bytes en Base64 para firmar los tokens. Si no se define, se usa una clave temporal y los clientes deben volver a iniciar sesion cada vez que se reinicia el backend. |
+
 ## Ejecucion (desde la carpeta que contiene `pom.xml`)
+La primera vez, crear la cuenta del panel (PowerShell; la clave no se muestra en pantalla):
+```powershell
+$p = Read-Host 'Clave del administrador' -AsSecureString
+$env:CHIPZONE_ADMIN_PASSWORD = [System.Net.NetworkCredential]::new('', $p).Password
+.\mvnw.cmd spring-boot:run
+```
+En el log debe aparecer `Cuenta 'admin' del panel creada con rol ADMIN.` Las siguientes veces basta con:
 ```
 .\mvnw.cmd spring-boot:run        (Windows)
 ./mvnw spring-boot:run            (macOS / Linux)
+```
+Para fijar la clave de los tokens (opcional), antes de arrancar:
+```powershell
+$b = New-Object byte[] 32
+$rng = [System.Security.Cryptography.RandomNumberGenerator]::Create(); $rng.GetBytes($b); $rng.Dispose()
+$env:CHIPZONE_JWT_SECRET_B64 = [Convert]::ToBase64String($b)
 ```
 
 ## Rutas
 | Ruta | Tipo | Descripcion |
 |---|---|---|
-| `/api/v1/productos` | API JSON | Lista; admite `q` (nombre o marca) y `categoria` |
+| `POST /api/v1/auth/registro` | API JSON | Crea una cuenta CLIENTE (201; 400 datos invalidos; 409 correo ya registrado). Publica |
+| `POST /api/v1/auth/login` | API JSON | Devuelve `access_token` (JWT, 2 horas) con `{"username","password"}` (200; 401). Publica |
+| `GET /api/v1/auth/yo` | API JSON | Datos de la cuenta del token (`Authorization: Bearer <token>`; 401 sin token) |
+| `/api/v1/productos` | API JSON | Lista; admite `q` (nombre o marca) y `categoria`. Publica |
 | `/api/v1/productos/{id}` | API JSON | Detalle (404 si no existe, 400 si el id no es numerico) |
 | `POST /api/v1/productos` | API JSON | Crea (201 + `Location`; 400 datos invalidos; 409 nombre duplicado) |
 | `PUT /api/v1/productos/{id}` | API JSON | Actualiza (200; 400; 404; 409) |
 | `DELETE /api/v1/productos/{id}` | API JSON | Elimina (204; 404) |
+| POST, PUT y DELETE de productos | API JSON | Solo con token de ADMIN: 401 sin token, 403 con token de CLIENTE |
+| `/login` | Vista Thymeleaf | Inicio de sesion del panel |
+| `POST /logout` | Formulario | Cierra la sesion del panel (con token CSRF) |
+| `/admin/**` | Vista Thymeleaf | Solo ADMIN: sin sesion redirige a `/login`; un CLIENTE recibe 403 |
 | `/admin/productos` | Vista Thymeleaf | Listado con busqueda por GET |
 | `/admin/productos/{id}` | Vista Thymeleaf | Detalle con `th:object` |
 | `/admin/productos/nuevo` | Vista Thymeleaf | Formulario de alta |
@@ -97,7 +135,7 @@ Con Docker: `docker compose exec mysql mysql -uchipzone_app -p bd_chipzone`.
 | `/admin/productos/{id}/editar` | Vista Thymeleaf | Formulario de edicion |
 | `POST /admin/productos/{id}` | Formulario | Actualiza y redirige al detalle |
 | `POST /admin/productos/{id}/eliminar` | Formulario | Elimina (con confirmacion en JS) y redirige al listado |
-| `/`, `/portal` | Redireccion | 302 a `/admin/productos` |
+| `/`, `/portal` | Redireccion | 302 a `/admin/productos` (o a `/login` sin sesion) |
 | `/actuator/health` | Salud | `{"status":"UP"}` |
 
 ## Conectar el frontend
@@ -113,8 +151,7 @@ const productos = await respuesta.json();
 Campos de cada producto: `id`, `nombre`, `nombreCompleto`, `marca`, `categoria`, `precio`,
 `descuento`, `stock`, `resumen`, `descripcion`, `imagenes`, `etiquetas`, `especificaciones`.
 
-Las escrituras (POST/PUT/DELETE) estan pensadas para el panel y para clientes como Postman o curl; el frontend
-de la tienda solo lee. Ejemplo de cuerpo JSON (`nombre`, `marca`, `categoria`, `precio` y `stock` son obligatorios;
+Las escrituras (POST/PUT/DELETE) exigen el token de una cuenta ADMIN; se usan desde Postman o curl. Ejemplo de cuerpo JSON (`nombre`, `marca`, `categoria`, `precio` y `stock` son obligatorios;
 `marca` y `categoria` se guardan en minusculas; `nombreCompleto` vacio usa el nombre):
 ```json
 {"nombre":"Mouse Nuevo","marca":"msi","categoria":"accesorios","precio":89,"descuento":10,"stock":true,
@@ -123,7 +160,9 @@ de la tienda solo lee. Ejemplo de cuerpo JSON (`nombre`, `marca`, `categoria`, `
 ```
 Los errores de la API (400, 404, 409) responden con `application/problem+json`.
 
-CORS solo permite GET desde `http://localhost:5500` y `http://127.0.0.1:5500`.
+Para probar las escrituras con token desde PowerShell, seguir la seccion 7 del `README.md` principal.
+
+CORS permite a la tienda (puertos 5500 y 5501 de Live Server) leer, iniciar sesion y enviar el token.
 Para otro origen, cambiar `chipzone.cors.origins` en `application.properties`.
 
 ## Estructura
@@ -131,8 +170,11 @@ Para otro origen, cambiar `chipzone.cors.origins` en `application.properties`.
 - `entity/` (`Producto`, `Especificacion`; sin setters), `repository/ProductoRepository`, `mapper/ProductoMapper` y `service/ProductoService`: datos en MySQL.
 - `dto/`: `ProductoDto` (salida), `ProductoInputDto` (entrada JSON, con restricciones Bean Validation) y `ProductoFormDto` (texto del formulario HTML, con restricciones de forma).
 - `exception/`: `InvalidProductoDataException` (400), `ProductoNotFoundException` (404), `DuplicateProductoNombreException` (409).
-- `config/CorsConfig`, `bootstrap/StartupReporter`. `resources/db/migration/`: scripts de Flyway.
-- `templates/`: `fragments/layout.html` (head, cabecera, pie), `productos/lista`, `productos/detalle`, `productos/formulario`, `error/4xx`.
+- `config/SecurityConfig` (dos cadenas: API con JWT y panel con formulario, CORS y BCrypt), `config/JwtConfig` (firma y validacion HS256).
+- `security/`: `UserAccount`, `UserAccountRepository`, `JpaUserDetailsService`, `RegistroService`, `TokenService`, `AdminSeeder` y DTO de autenticacion.
+- `controller/AuthController`, `controller/LoginController`, `web/GlobalViewModel` (estado de sesion para las vistas).
+- `bootstrap/StartupReporter`. `resources/db/migration/`: scripts de Flyway.
+- `templates/`: `fragments/layout.html` (head, cabecera con sesion, pie), `auth/login`, `productos/lista`, `productos/detalle`, `productos/formulario`, `error/4xx`.
 - `ValidationMessages.properties`: mensajes de Bean Validation (`{producto.*}`). `messages.properties`: textos reutilizables. `static/css/panel.css`: estilos del panel. `static/js/site.js`: confirmacion antes de eliminar.
 
 ## Temas de las guias aplicados
@@ -147,36 +189,45 @@ Para otro origen, cambiar `chipzone.cors.origins` en `application.properties`.
   `th:errors`, `is-invalid` y `aria-invalid`, sin perder lo escrito); `@Validated` en el servicio, que conserva solo la normalizacion y las
   reglas que dependen de datos (nombre unico, especificacion completa). **No se aplico** la parte de relacion `ManyToOne`/V3 de la guia:
   `categoria` ya es una columna de `productos` desde V1, por lo que no hay `Category`, `CategoryDto` ni consultas N+1 que resolver.
+- Semana 13: Spring Security en el panel: `/login` propio, logout por POST, CSRF en todos los formularios y `/admin/**` solo para ADMIN; la tienda sigue publica.
+- Semana 14: usuarios persistentes (`app_users`, `app_user_roles`, V8), `JpaUserDetailsService`, `DaoAuthenticationProvider` y BCrypt; registro de clientes y cuenta ADMIN creada por variables de entorno.
+- Semana 15: JWT HS256 para la API (`NimbusJwtEncoder`/`NimbusJwtDecoder`, validacion de emisor, audiencia, duracion y roles), sin sesion; la tienda guarda el token y lo envia en `Authorization`.
+- Semana 16: base de pruebas separada (`bd_chipzone_test`), pruebas de seguridad de extremo a extremo y JAR `chipzone.jar`.
 - Semana 7: `@Controller` + `Model`, `th:each`, `th:if/unless`, `th:text`, `th:value`, `th:href`, `th:object`/`*{}`,
   fragmentos, mensajes `#{}`, pagina de error 4xx, busqueda por GET.
 
 ## Pruebas
-Con la base levantada (XAMPP, o Docker con `SPRING_PROFILES_ACTIVE=docker`, `DB_USER` y `DB_PASSWORD`):
+Las pruebas usan su propia base, `bd_chipzone_test`, nunca `bd_chipzone`. Con XAMPP encendido no hay que preparar nada:
+la base se crea sola la primera vez y Flyway aplica V1 a V8.
 ```
 .\mvnw.cmd clean test        (Windows)
 ./mvnw clean test            (macOS / Linux)
 ```
-- `ProductoFormDtoTests`, `ProductoInputDtoValidationTests` y `ProductoFormDtoValidationTests`: pruebas unitarias puras (sin Spring ni base de datos).
-- `ProductoVistaTests` y `WebRoutesTests`: `@WebMvcTest` con `ProductoService` simulado (`@MockitoBean`); no usan base de datos.
-- `ProductoPersistenceIntegrationTests`, `ProductoCrudIntegrationTests`, `ProductoServiceTests` y `ChipZoneApplicationTests`:
-  `@SpringBootTest` contra **MySQL real** (Flyway aplica V1 a V7). Si MySQL no esta encendido, estas fallan.
-  `ProductoCrudIntegrationTests` usa `@Transactional` y hace rollback: el catalogo de 53 productos no cambia.
-  Estas pruebas asumen el catalogo inicial intacto (53 productos): no ejecutarlas sobre una base con altas o bajas manuales.
-- Ya no se usa H2: los scripts de Flyway son de MySQL.
+Con Docker u otro servidor, definir antes `CHIPZONE_TEST_DB_URL` (por ejemplo
+`jdbc:mysql://127.0.0.1:3307/bd_chipzone_test?serverTimezone=UTC&allowPublicKeyRetrieval=true&useSSL=false`),
+`DB_USER` y `DB_PASSWORD`; la base `bd_chipzone_test` debe existir y el usuario debe tener permisos sobre ella.
 
-Ultimo resultado registrado: pendiente de ejecutar con la configuracion de la Semana 11.
+- `ProductoFormDtoTests`, `ProductoInputDtoValidationTests` y `ProductoFormDtoValidationTests`: pruebas unitarias puras.
+- `ProductoVistaTests`, `WebRoutesTests`, `WebSecurityTests` y `ApiSecurityTests`: `@WebMvcTest` con servicios simulados y la
+  configuracion de seguridad real (tokens firmados con la clave de prueba); no usan base de datos.
+- `ProductoPersistenceIntegrationTests`, `ProductoCrudIntegrationTests`, `ProductoServiceTests`, `SeguridadIntegrationTests` y
+  `ChipZoneApplicationTests`: `@SpringBootTest` con el perfil `test` contra `bd_chipzone_test`. Las que escriben usan
+  `@Transactional` y hacen rollback: el catalogo de 53 productos no cambia y las cuentas de prueba no quedan guardadas.
 
-## Empaquetado y perfiles
+Los reportes quedan en `target/surefire-reports/`.
+
+## Empaquetado
 ```
 .\mvnw.cmd clean package
-java -jar target/chipzone-0.0.1-SNAPSHOT.jar                                  (XAMPP)
-java -jar target/chipzone-0.0.1-SNAPSHOT.jar --spring.profiles.active=docker   (Docker)
+java -jar target/chipzone.jar                                  (XAMPP)
+java -jar target/chipzone.jar --spring.profiles.active=docker   (Docker)
 ```
+`clean package` tambien ejecuta las pruebas, asi que necesita la base encendida.
 
 ## Alcance actual
-Catalogo guardado en MySQL y versionado con Flyway, con CRUD completo en el panel y en la API. Todavia no hay login ni
-autorizacion: **cualquiera con acceso a la URL puede crear, editar o eliminar productos** (semanas posteriores).
-El carrito, el login y el registro de la tienda siguen simulados con JavaScript en el frontend.
+Catalogo en MySQL versionado con Flyway, CRUD en el panel y en la API, cuentas de clientes y del administrador.
+El panel y las escrituras de la API exigen una cuenta ADMIN. El carrito se guarda en el navegador y el pago es simulado:
+todavia no se registran pedidos en la base de datos.
 
 ## Matriz de pruebas (registrar resultado real)
 | ID | Procedimiento | Esperado | Resultado real | Estado | Correccion |
@@ -185,8 +236,8 @@ El carrito, el login y el registro de la tienda siguen simulados con JavaScript 
 | CP-02 | `mvnw spring-boot:run` | Tomcat escucha en 8080 | | | |
 | CP-03 | `/actuator/health` | 200 y `{"status":"UP"}` | | | |
 | CP-04 | Log de inicio | "chipzone disponible en http://localhost:8080" | | | |
-| CP-05 | `mvnw clean test` (con MySQL en Docker) | BUILD SUCCESS, 0 fallos | | | |
-| CP-06 | `clean package` y `java -jar` | JAR inicia y responde | | | |
+| CP-05 | `mvnw clean test` (con MySQL encendido) | BUILD SUCCESS, 0 fallos | | | |
+| CP-06 | `clean package` y `java -jar target/chipzone.jar` | JAR inicia y responde | | | |
 | CP-07 | Perfil `docker`, luego sin perfil | Conecta a Docker y luego a XAMPP | | | |
 | CP-08 | `git status` | Sin `target`, secretos ni archivos del IDE | | | |
 | S6-01 | GET /api/v1/productos | 200 y 53 productos | | | |
@@ -228,7 +279,23 @@ El carrito, el login y el registro de la tienda siguen simulados con JavaScript 
 | S11-06 | Formulario con una especificacion sin `:` | Error junto al campo Especificaciones tecnicas | | | |
 | S11-07 | Formulario con nombre repetido | Error junto al campo Nombre y datos conservados | | | |
 | S11-08 | Lector de pantalla / teclado en un campo invalido | `aria-invalid="true"` y el mensaje enlazado con `aria-describedby`; no depende solo del color | | | |
-| S11-09 | Crear un producto valido, reiniciar la aplicacion y abrirlo | Sigue en el listado; `flyway_schema_history` solo muestra V1 y V2 | | | |
+| S11-09 | Crear un producto valido, reiniciar la aplicacion y abrirlo | Sigue en el listado | | | |
+| S13-01 | Abrir /admin/productos sin sesion | Redirige a /login | | | |
+| S13-02 | /login con clave incorrecta | Vuelve a /login con "El usuario o la contraseña no son correctos" | | | |
+| S13-03 | /login con la cuenta ADMIN | Entra al panel; la cabecera muestra "Administrador: admin" y "Cerrar sesión" | | | |
+| S13-04 | "Cerrar sesión" | Vuelve a /login con "La sesión se cerró correctamente" | | | |
+| S13-05 | Tienda (Live Server) sin sesion | El catalogo carga igual (la API de productos es publica) | | | |
+| S14-01 | Primer arranque con `CHIPZONE_ADMIN_PASSWORD` | Log "Cuenta 'admin' del panel creada con rol ADMIN"; en `app_users` la clave empieza con `$2` | | | |
+| S14-02 | Tienda, Mi cuenta: crear cuenta | Queda con la sesion iniciada; en `app_user_roles` aparece `ROLE_CLIENTE` | | | |
+| S14-03 | Crear otra cuenta con el mismo correo en mayusculas | "Ya existe una cuenta con ese correo." | | | |
+| S14-04 | /login del panel con la cuenta de cliente | 403 "Su cuenta no tiene permiso para entrar al panel" | | | |
+| S15-01 | POST /api/v1/auth/login con datos correctos | 200 con `access_token`, `token_type` Bearer y `expires_in` 7200 | | | |
+| S15-02 | DELETE /api/v1/productos/{id} sin token / con token CLIENTE / con token ADMIN | 401 / 403 / 204 | | | |
+| S15-03 | Tienda: iniciar sesion y abrir Mi cuenta | Muestra nombre, correo y "Cliente" (datos de GET /api/v1/auth/yo) | | | |
+| S15-04 | Carrito: pagar sin sesion | Pide iniciar sesion o crear cuenta | | | |
+| S15-05 | Tienda: iniciar sesion con la cuenta ADMIN | Rechazada: "Esta cuenta es del panel de administración" | | | |
+| S16-01 | `mvnw clean test` | BUILD SUCCESS; existe la base `bd_chipzone_test` y `bd_chipzone` no cambia | | | |
+| S16-02 | `mvnw clean package` y `java -jar target/chipzone.jar` | El JAR arranca y responde en 8080 | | | |
 
 ## Creditos
 Bootstrap 5.3.8 via CDN. Imagenes de sitios de los fabricantes y tiendas (enlaces remotos).

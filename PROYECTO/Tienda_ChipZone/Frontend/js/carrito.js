@@ -197,6 +197,13 @@ document.addEventListener("DOMContentLoaded", async () => {
     if (btnFinalizarCompra) {
         btnFinalizarCompra.addEventListener("click", (e) => {
             e.preventDefault();
+            // Para pagar se necesita una cuenta de cliente (el pedido queda a su nombre)
+            if (!Sesion.actual()) {
+                alert("Inicia sesión o crea una cuenta para finalizar tu compra.");
+                const modalLogin = document.getElementById("loginModal");
+                if (modalLogin) bootstrap.Modal.getOrCreateInstance(modalLogin).show();
+                return;
+            }
             // Primero el envio (paso 2), luego el pago (paso 3); se marca lo que falta
             formEnvio.classList.add("was-validated");
             if (!formEnvio.checkValidity()) {
@@ -224,6 +231,15 @@ document.addEventListener("DOMContentLoaded", async () => {
             }, 1500);
         });
     }
+
+    // Con sesión, el correo de envío se completa con el de la cuenta (se puede cambiar)
+    function completarCorreo() {
+        const campo = document.getElementById("email");
+        const usuario = Sesion.actual();
+        if (campo && usuario && !campo.value) campo.value = usuario.correo;
+    }
+    document.addEventListener("sesion:cambio", completarCorreo);
+    completarCorreo();
 
     // Carga inicial: trae el catalogo de la API y quita lo que ya no existe o se agoto
     if (btnPagar) btnPagar.disabled = true;

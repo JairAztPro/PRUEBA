@@ -7,6 +7,7 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.context.ActiveProfiles;
 import org.springframework.jdbc.core.JdbcTemplate;
 import pe.edu.utp.chipzone.dto.ProductoDto;
 import pe.edu.utp.chipzone.repository.ProductoRepository;
@@ -17,6 +18,7 @@ import pe.edu.utp.chipzone.service.ProductoService;
  * y que Hibernate (ddl-auto=validate) mapea correctamente el esquema.
  */
 @SpringBootTest
+@ActiveProfiles("test")
 class ProductoPersistenceIntegrationTests {
 
     @Autowired
@@ -46,7 +48,7 @@ class ProductoPersistenceIntegrationTests {
     void flywayRegistroLasMigracionesAplicadas() {
         Integer exitosas = jdbc.queryForObject(
                 "select count(*) from flyway_schema_history where success = 1", Integer.class);
-        assertEquals(7, exitosas);
+        assertEquals(8, exitosas);
     }
 
     @Test

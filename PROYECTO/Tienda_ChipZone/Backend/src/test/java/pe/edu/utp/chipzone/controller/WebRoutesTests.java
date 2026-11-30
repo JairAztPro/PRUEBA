@@ -1,6 +1,8 @@
 package pe.edu.utp.chipzone.controller;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.willThrow;
@@ -22,7 +24,14 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.userdetails.UserDetailsService;
+import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
+import pe.edu.utp.chipzone.config.JwtConfig;
+import pe.edu.utp.chipzone.config.SecurityConfig;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import pe.edu.utp.chipzone.dto.ProductoDto;
@@ -34,7 +43,17 @@ import pe.edu.utp.chipzone.service.ProductoService;
 import pe.edu.utp.chipzone.exception.CategoriaNotFoundException;
 
 @WebMvcTest({ProductoController.class, PortalController.class})
+@Import({SecurityConfig.class, JwtConfig.class})
+@TestPropertySource(locations = "classpath:jwt-test.properties")
 class WebRoutesTests {
+
+    /** Token JWT simulado con rol ADMIN: las escrituras de la API lo exigen. */
+    private static RequestPostProcessor admin() {
+        return jwt().authorities(new SimpleGrantedAuthority("ROLE_ADMIN"));
+    }
+
+    @MockitoBean
+    private UserDetailsService users; // requerido por SecurityConfig
 
     @Autowired
     private MockMvc mvc;
@@ -111,10 +130,10 @@ class WebRoutesTests {
 
     @Test
     void metodoNoPermitidoYRedireccion() throws Exception {
-        mvc.perform(delete("/api/v1/productos"))
+        mvc.perform(delete("/api/v1/productos").with(admin()))
                 .andExpect(status().isMethodNotAllowed());
 
-        mvc.perform(get("/portal"))
+        mvc.perform(get("/portal").with(user("admin").roles("ADMIN")))
                 .andExpect(status().isFound())
                 .andExpect(redirectedUrl("/admin/productos"));
     }
@@ -126,7 +145,7 @@ class WebRoutesTests {
                 List.of(), List.of(), List.of());
         given(service.crear(any(ProductoInputDto.class))).willReturn(creado);
 
-        mvc.perform(post("/api/v1/productos")
+        mvc.perform(post("/api/v1/productos").with(admin())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(JSON_PRODUCTO))
                 .andExpect(status().isCreated())
@@ -139,7 +158,7 @@ class WebRoutesTests {
     void putActualizaProductoConEstado200() throws Exception {
         given(service.actualizar(eq(2L), any(ProductoInputDto.class))).willReturn(rtx);
 
-        mvc.perform(put("/api/v1/productos/2")
+        mvc.perform(put("/api/v1/productos/2").with(admin())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(JSON_PRODUCTO))
                 .andExpect(status().isOk())
@@ -148,7 +167,7 @@ class WebRoutesTests {
 
     @Test
     void deleteEliminaProductoConEstado204() throws Exception {
-        mvc.perform(delete("/api/v1/productos/2"))
+        mvc.perform(delete("/api/v1/productos/2").with(admin()))
                 .andExpect(status().isNoContent());
 
         verify(service).eliminar(2L);
@@ -159,7 +178,7 @@ class WebRoutesTests {
         given(service.crear(any(ProductoInputDto.class)))
                 .willThrow(new InvalidProductoDataException("El nombre es obligatorio"));
 
-        mvc.perform(post("/api/v1/productos")
+        mvc.perform(post("/api/v1/productos").with(admin())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(JSON_PRODUCTO))
                 .andExpect(status().isBadRequest())
@@ -170,7 +189,7 @@ class WebRoutesTests {
 
     @Test
     void cuerpoSinCamposObligatoriosDevuelve400ConErroresPorCampo() throws Exception {
-        mvc.perform(post("/api/v1/productos")
+        mvc.perform(post("/api/v1/productos").with(admin())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{}"))
                 .andExpect(status().isBadRequest())
@@ -192,7 +211,7 @@ class WebRoutesTests {
                  "descuento":101,"stock":true,"imagenes":["javascript:alert(1)"]}
                 """;
 
-        mvc.perform(post("/api/v1/productos")
+        mvc.perform(post("/api/v1/productos").with(admin())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(json))
                 .andExpect(status().isBadRequest())
@@ -207,7 +226,7 @@ class WebRoutesTests {
 
     @Test
     void putConDatosInvalidosDevuelve400SinLlamarAlServicio() throws Exception {
-        mvc.perform(put("/api/v1/productos/2")
+        mvc.perform(put("/api/v1/productos/2").with(admin())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"nombre\":\"\",\"marca\":\"msi\",\"categoriaId\":3,"
                                 + "\"precio\":749,\"stock\":true}"))
@@ -220,7 +239,7 @@ class WebRoutesTests {
 
     @Test
     void cuerpoQueNoEsJsonDevuelve400ComoProblemJson() throws Exception {
-        mvc.perform(post("/api/v1/productos")
+        mvc.perform(post("/api/v1/productos").with(admin())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("esto no es json"))
                 .andExpect(status().isBadRequest())
@@ -232,7 +251,7 @@ class WebRoutesTests {
         given(service.crear(any(ProductoInputDto.class)))
                 .willThrow(new DuplicateProductoNombreException("Mouse Nuevo"));
 
-        mvc.perform(post("/api/v1/productos")
+        mvc.perform(post("/api/v1/productos").with(admin())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(JSON_PRODUCTO))
                 .andExpect(status().isConflict())
@@ -246,13 +265,13 @@ class WebRoutesTests {
                 .willThrow(new ProductoNotFoundException(999L));
         willThrow(new ProductoNotFoundException(999L)).given(service).eliminar(999L);
 
-        mvc.perform(put("/api/v1/productos/999")
+        mvc.perform(put("/api/v1/productos/999").with(admin())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(JSON_PRODUCTO))
                 .andExpect(status().isNotFound())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON));
 
-        mvc.perform(delete("/api/v1/productos/999"))
+        mvc.perform(delete("/api/v1/productos/999").with(admin()))
                 .andExpect(status().isNotFound())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON));
     }
@@ -275,7 +294,7 @@ class WebRoutesTests {
         given(service.crear(any(ProductoInputDto.class)))
                 .willThrow(new CategoriaNotFoundException(99L));
 
-        mvc.perform(post("/api/v1/productos")
+        mvc.perform(post("/api/v1/productos").with(admin())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"nombre\":\"Mouse\",\"marca\":\"msi\",\"categoriaId\":99,\"precio\":89,\"stock\":true}"))
                 .andExpect(status().isBadRequest())

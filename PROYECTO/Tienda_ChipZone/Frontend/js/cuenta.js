@@ -1,57 +1,36 @@
-document.addEventListener('DOMContentLoaded', () => {
-  const anioSpan = document.getElementById('anioActual');
+"use strict";
+
+// Página "Mi cuenta": sin sesión muestra ingreso y registro; con sesión, los datos de la cuenta.
+document.addEventListener("DOMContentLoaded", () => {
+  const anioSpan = document.getElementById("anioActual");
   if (anioSpan) anioSpan.textContent = new Date().getFullYear();
 
-  // uso de array porque no hay BD
-  const usuariosRegistrados = [];
+  const panelInvitado = document.getElementById("panelInvitado");
+  const panelCuenta = document.getElementById("panelCuenta");
+  const ETIQUETAS_ROL = { CLIENTE: "Cliente", ADMIN: "Administrador" };
 
-  const formPerfil = document.getElementById('formPerfil');
-  if (formPerfil) {
-    formPerfil.addEventListener('submit', (e) => {
-      e.preventDefault();
+  async function pintar() {
+    const usuario = Sesion.actual();
+    panelInvitado?.classList.toggle("d-none", Boolean(usuario));
+    panelCuenta?.classList.toggle("d-none", !usuario);
+    if (!usuario) return;
 
-      const inputNombre = document.getElementById('perfilNombre');
-      const inputCorreo = document.getElementById('perfilCorreo');
-      const inputPass = document.getElementById('perfilPass');
-      const checkTerminos = document.getElementById('checkTerminos');
-
-      // validaciones + restricciones
-      const nombreValido = inputNombre.value.trim() !== '';
-      const correoValido = inputCorreo.value.trim().toLowerCase().endsWith('@gmail.com');
-      const passValido = inputPass.value.trim().length >= 6;
-      const terminosValidos = checkTerminos.checked; // Verifica que la casilla esté marcada
-
-      inputNombre.classList.toggle('is-invalid', !nombreValido);
-      inputCorreo.classList.toggle('is-invalid', !correoValido);
-      inputPass.classList.toggle('is-invalid', !passValido);
-      checkTerminos.classList.toggle('is-invalid', !terminosValidos);
-
-      if (nombreValido && correoValido && passValido && terminosValidos) {
-        // toma de datos
-        const nuevoUsuario = {
-          id: Date.now(),
-          usuario: inputNombre.value.trim(),
-          correo: inputCorreo.value.trim().toLowerCase(),
-          pass: inputPass.value.trim(),
-          fechaRegistro: new Date().toLocaleString()
-        };
-
-        // subida al array
-        usuariosRegistrados.push(nuevoUsuario);
-
-        // vista en consola
-        console.log('Usuario registrado exitosamente');
-        console.table(usuariosRegistrados);
-
-        alert(`¡Registro exitoso! Bienvenido, ${nuevoUsuario.usuario}.`);
-
-        // limpiar form y quitar estados de error
-        formPerfil.reset();
-        inputNombre.classList.remove('is-invalid');
-        inputCorreo.classList.remove('is-invalid');
-        inputPass.classList.remove('is-invalid');
-        checkTerminos.classList.remove('is-invalid');
-      }
-    });
+    // Datos inmediatos del token y luego confirmados por el backend
+    mostrar(usuario.nombre, usuario.correo, "Cliente");
+    const cuenta = await Sesion.cuenta();
+    if (cuenta) {
+      mostrar(cuenta.nombre, cuenta.correo, cuenta.roles.map((r) => ETIQUETAS_ROL[r] ?? r).join(", "));
+    }
   }
+
+  function mostrar(nombre, correo, rol) {
+    // textContent: los datos nunca se interpretan como HTML
+    document.getElementById("cuentaNombre").textContent = nombre;
+    document.getElementById("cuentaCorreo").textContent = correo;
+    document.getElementById("cuentaRol").textContent = rol;
+  }
+
+  document.getElementById("btnCerrarSesion")?.addEventListener("click", () => Sesion.cerrar());
+  document.addEventListener("sesion:cambio", pintar);
+  pintar();
 });
