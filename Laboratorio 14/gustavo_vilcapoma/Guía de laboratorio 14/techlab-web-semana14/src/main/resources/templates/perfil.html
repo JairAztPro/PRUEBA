@@ -1,0 +1,6 @@
+<!doctype html><html lang="es" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('Mi sesión')}"></head>
+<body class="d-flex flex-column min-vh-100">
+<a class="visually-hidden-focusable" href="#contenido">Saltar al contenido</a>
+<header th:replace="~{fragments/layout :: cabecera}"></header>
+<main id="contenido" class="container py-5"><section class="login-panel mx-auto"><h1>Mi sesión</h1><p>Usuario: <strong th:text="${security.username}"></strong></p><p>Rol: <strong th:text="${security.admin ? 'Administrador' : 'Estudiante'}"></strong></p><p>La identidad autenticada proviene del SecurityContext de Spring Security.</p><a th:href="@{/cursos}">Volver al catálogo</a></section></main><footer th:replace="~{fragments/layout :: pie}"></footer></body></html>
