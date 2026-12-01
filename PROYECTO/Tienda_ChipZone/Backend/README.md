@@ -51,21 +51,21 @@ en ambos casos se llama `bd_chipzone`.
    Si su XAMPP tiene otra clave, definir `DB_PASSWORD` (y `DB_USER` si no es `root`).
 
 ### Opcion B: Docker (perfil `docker`)
-1. Crear el archivo de secretos local (no se sube a git) y editar sus claves:
+1. Generar las claves locales (crea `.env`, ignorado por Git; nunca lo sobrescribe):
    ```
-   cp .env.example .env        (Windows: copy .env.example .env)
+   python scripts/init_env.py
    ```
-2. Levantar MySQL y esperar el estado `healthy`:
+2. Levantar MySQL 8.4 y esperar el estado `healthy`:
    ```
-   docker compose up -d mysql
+   docker compose up -d --wait mysql
    docker compose ps
    ```
-3. En la terminal donde se ejecute Maven o el JAR (mismos valores que `.env`):
+3. Cargar `.env` en la terminal donde se ejecute Maven o el JAR (PowerShell; no muestra las claves):
+   ```powershell
+   Get-Content .env | Where-Object { $_ -match '^[A-Z0-9_]+=' } | ForEach-Object { $k, $v = $_ -split '=', 2; Set-Item "env:$k" $v }
+   $env:SPRING_PROFILES_ACTIVE = 'docker'
    ```
-   export SPRING_PROFILES_ACTIVE=docker      (PowerShell: $env:SPRING_PROFILES_ACTIVE='docker')
-   export DB_USER='chipzone_app'             (PowerShell: $env:DB_USER='chipzone_app')
-   export DB_PASSWORD='valor_de_su_env'      (PowerShell: $env:DB_PASSWORD='valor_de_su_env')
-   ```
+   Las variables valen solo en esa terminal. Comprobar con `echo $env:DB_USER` (debe decir `chipzone_app`).
 
 | Variable | XAMPP | Docker |
 |---|---|---|
@@ -248,7 +248,7 @@ java -jar target/chipzone.jar --spring.profiles.active=docker   (MySQL de Docker
 - Las claves vienen de `.env` (generado por `scripts/init_env.py`), nunca de la imagen ni del repositorio.
 
 ## Operacion
-- **Persistencia:** crear un producto, `docker compose -f compose.yaml -f compose.deploy.yaml restart app` y comprobar que sigue.
+- **Persistencia:** `down` y luego `up -d --wait`: las cuentas y los productos siguen (volumen `chipzone_mysql_data`).
   `down` conserva el volumen; `down -v` lo borra (solo si se quiere empezar de cero).
 - **Respaldo:** ver README principal, seccion 10. Probar la restauracion en una base aparte antes de necesitarla.
 - **Cambios de estructura:** siempre una migracion nueva (`V9__...`); nunca editar una aplicada (checksum de Flyway).
@@ -270,7 +270,7 @@ El panel y las escrituras de la API exigen una cuenta ADMIN. El carrito se guard
 todavia no se registran pedidos en la base de datos.
 
 ## Matriz de pruebas (registrar resultado real)
-Las filas con resultado se comprobaron a mano el 29 y 30 de noviembre de 2026. Las filas vacias no tienen prueba manual
+Las filas con resultado se comprobaron a mano el 29 y 30 de noviembre de 2026 (las S17, el 30/11 con Docker Desktop 29.9.3, Python 3.13 y Node 24). Las filas vacias no tienen prueba manual
 registrada; la mayoria tambien esta cubierta por las pruebas automaticas (`mvnw clean test`).
 
 | ID | Procedimiento | Esperado | Resultado real | Estado | Correccion |
@@ -334,26 +334,27 @@ registrada; la mayoria tambien esta cubierta por las pruebas automaticas (`mvnw 
 | S14-04 | /login del panel con la cuenta de cliente | 403 "Su cuenta no tiene permiso para entrar al panel" | 30/11: 403 con "Su cuenta no tiene permiso para entrar al panel" | OK | El 403 mostraba enlaces del panel a un cliente; ahora solo "Mi sesión" y "Cerrar sesión y usar otra cuenta" |
 | S15-01 | POST /api/v1/auth/login con datos correctos | 200 con `access_token`, `token_type` Bearer y `expires_in` 900 (desde 30/11; antes 7200) | 29/11: tokens de cliente y admin obtenidos (441 y 414 caracteres) | OK |  |
 | S15-02 | DELETE /api/v1/productos/{id} sin token / con token CLIENTE / con token ADMIN | 401 / 403 / 204 | 29/11: 401 / 403 / 204 sobre el id 64 | OK | 1er intento con 401 del cliente: la clave llego vacia al pegar varias lineas; se pidieron los tokens linea por linea |
-| S15-03 | Tienda: iniciar sesion y abrir Mi cuenta | Muestra nombre, correo y "Cliente" (datos de GET /api/v1/auth/yo) | | | |
+| S15-03 | Tienda: iniciar sesion y abrir Mi cuenta | Muestra nombre, correo y "Cliente" (datos de GET /api/v1/auth/yo) | 30/11 (Docker): registro de `prueba@chipzone.test`; Mi cuenta muestra nombre, correo y "Cliente" | OK |  |
 | S15-04 | Carrito: pagar sin sesion | Pide iniciar sesion o crear cuenta | 29/11: alerta "Inicia sesión o crea una cuenta para finalizar tu compra." | OK |  |
-| S15-05 | Tienda: iniciar sesion con la cuenta ADMIN | Rechazada: "Esta cuenta es del panel de administración" | | | |
+| S15-05 | Tienda: iniciar sesion con la cuenta ADMIN | Rechazada: "Esta cuenta es del panel de administración" | 30/11: el formulario rechaza `admin` antes de llamar a la API ("Ingresa tu correo registrado."); no se guarda token. El rechazo por rol (`sesion.js`) no es alcanzable desde la pantalla porque ninguna cuenta ADMIN usa correo | OK |  |
 | S16-01 | `mvnw clean test` | BUILD SUCCESS; existe la base `bd_chipzone_test` y `bd_chipzone` no cambia | 30/11: BUILD SUCCESS (113); Flyway creo `bd_chipzone_test` y aplico V1 a V8 en ella | OK |  |
 | S16-02 | `mvnw clean package` y `java -jar target/chipzone.jar` | El JAR arranca y responde en 8080 | 30/11: `chipzone.jar` generado y en ejecucion; el panel responde | OK |  |
 | S16-03 | Panel: registrar un producto y abrir `GET /api/v1/productos/{id}` y la tabla `productos` | Mismo id y mismos datos en la web, la API y MySQL | 30/11: id 65 con el mismo nombre, precio y categoria en el panel, en `/api/v1/productos/65` y en `productos` | OK |  |
 | R13-01 | `/perfil` sin sesion | Redirige a /login | 30/11: `/perfil` en ventana privada lleva a `/login` | OK |  |
 | R14-01 | `/perfil` con admin y con cliente | Muestra usuario y "Administrador" o "Cliente"; nada de claves, hashes ni cookies | 30/11: admin -> "Administrador"; cliente -> "Cliente"; sin claves, hashes ni `ROLE_` | OK |  |
 | R15-01 | `GET /api/v1/productos/resumen` sin token / con token de cliente | 401 / 200 con total 53 | 30/11: 401 sin token; 200 con token de cliente: total 53 (accesorios 17, celulares 10, computadoras 1, gaming 15, laptops 10) | OK |  |
-| S17-01 | `python scripts/check_local.py` | 5 lineas PASS (reglas, filtro, JS, Python/pom, compose) | | | |
-| S17-02 | `mvnw clean verify` | 121 pruebas, 0 fallos (incluye `ProductoRulesTest` y `HttpIntegrationTests`) | | | |
-| S17-03 | Tienda: buscar "audifonos" (sin tilde) | Aparecen los productos con "Audífonos" en el nombre | | | |
-| S17-04 | Tienda: iniciar sesion y revisar Almacenamiento del navegador (F12 > Aplicacion) | Token solo en Session Storage; nada en Local Storage | | | |
-| S17-05 | `python scripts/init_env.py` (dos veces) | Crea `.env`; la segunda vez dice que ya existe y no lo cambia | | | |
-| S17-06 | `docker compose -f compose.yaml -f compose.deploy.yaml up -d --build` | Contenedores `mysql` (healthy) y `app` en marcha; log "chipzone disponible" | | | |
-| S17-07 | `python scripts/smoke.py` contra Docker | `PASS: N comprobaciones`, sin OMITIDO | | | |
-| S17-08 | Crear producto en Docker, `restart app` y abrirlo | Sigue existiendo (volumen) | | | |
-| S17-09 | `docker compose ... exec app id` | `uid=10001` (no root) | | | |
-| S17-10 | `down` y `up -d` | Los datos siguen; no se usa `down -v` | | | |
+| S17-01 | `python scripts/check_local.py` | 5 lineas PASS (reglas, filtro, JS, Python/pom, compose) | 30/11: 5 PASS (reglas 9, filtro pass 6 fail 0, 9 JS, Python/pom, compose) | OK | Con Node 24 el resumen del filtro salia vacio; `check_local.py` fuerza `--test-reporter=tap` |
+| S17-02 | `mvnw clean verify` | 121 pruebas, 0 fallos (incluye `ProductoRulesTest` y `HttpIntegrationTests`) | 30/11: XAMPP (MariaDB): 121 pruebas, 0 fallos. Docker (MySQL 8.4.13, puerto 3307): 121 pruebas, 0 fallos | OK | 1er intento contra Docker: `Access denied for user 'root' (using password: NO)` porque `.env` no estaba cargado en la terminal; ademas el patron de carga no aceptaba digitos (`[A-Z0-9_]`) |
+| S17-03 | Tienda: buscar "audifonos" (sin tilde) | Aparecen los productos con "Audífonos" en el nombre o la descripcion | 30/11: "audifonos" y "AUDÍFONOS" encuentran el JBL Vibe Beam (la palabra esta en su descripcion) | OK |  |
+| S17-04 | Tienda: iniciar sesion y revisar Almacenamiento del navegador (F12 > Aplicacion) | Token solo en Session Storage; nada en Local Storage | 30/11: `chipzone_token` solo en Session Storage de 127.0.0.1:5501; en Local Storage solo `chipzone_carrito`; en una pestaña nueva pide iniciar sesion | OK |  |
+| S17-05 | `python scripts/init_env.py` (dos veces) | Crea `.env`; la segunda vez dice que ya existe y no lo cambia | 30/11: crea `.env` y `git status --short .env` no lo lista. La segunda ejecucion no se registro | Parcial |  |
+| S17-06 | `docker compose -f compose.yaml -f compose.deploy.yaml up -d --build` | Contenedores `mysql` (healthy) y `app` en marcha; log "chipzone disponible" | 30/11: imagen `chipzone:local` construida (325 s); `app` en 127.0.0.1:8080 y `mysql` healthy; Flyway V1-V8 en base vacia; "chipzone disponible" y cuenta admin creada | OK | `mysql:8.4.12` no existe en Docker Hub; se cambio a `mysql:8.4`. Cortes de DNS en la descarga: se resolvio con `docker pull` por imagen y reintentos |
+| S17-07 | `python scripts/smoke.py` contra Docker | `PASS: N comprobaciones`, sin OMITIDO | 30/11: `PASS: 30 comprobaciones`, sin OMITIDO (incluye tokens vencido, de otro emisor, de otra audiencia y con rol inventado) | OK |  |
+| S17-08 | Crear producto en Docker, `restart app` y abrirlo | Sigue existiendo (volumen) | No se ejecuto con `restart app`; la persistencia se comprobo con `down`/`up` (S17-10) | Pendiente |  |
+| S17-09 | `docker compose ... exec app id` | `uid=10001` (no root) | 30/11: `uid=10001(10001) gid=10001(10001)` | OK | Los avisos `cannot find name for user ID 10001` son esperados: el usuario no tiene nombre en la imagen |
+| S17-10 | `down` y `up -d` | Los datos siguen; no se usa `down -v` | 30/11: tras `down` y `up -d --wait` siguen `admin` y la cuenta `smoke_...` en `app_users`; el log no vuelve a crear la cuenta admin | OK |  |
 | R16-01 | POST de admin con un nombre ya existente | 409 y el producto original no cambia | 30/11: id 66 creado (201); mismo nombre -> 409; GET del 66 sin cambios (precio 99); DELETE 204 | OK |  |
+| S17-11 | Panel en Docker (`/login` con la clave de `.env`) | 53 productos; no aparecen los cambios hechos en XAMPP | 30/11: 53 productos (1 a 53); el id 65 de XAMPP no esta | OK |  |
 
 ## Creditos
 Bootstrap 5.3.8 via CDN. Imagenes de sitios de los fabricantes y tiendas (enlaces remotos).

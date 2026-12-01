@@ -193,46 +193,70 @@ Los tokens duran 15 minutos; si sale `401` con un token que antes funcionaba, re
 
 ## 8. Despliegue completo con Docker
 
-Levanta MySQL **y** la aplicación en contenedores. Requiere Docker Desktop encendido. Todo en la Terminal 1, dentro de `Backend`.
-Detén antes cualquier backend que esté corriendo (Ctrl + C): usa el mismo puerto 8080.
+Levanta MySQL **y** la aplicación en contenedores. Requiere Docker Desktop abierto ("Engine running").
+Todo en la **Terminal 1, dentro de `Backend`**. Detén antes cualquier backend que esté corriendo (Ctrl + C): usa el puerto 8080.
 
-**a) La primera vez: generar las claves** (crea `Backend/.env`; no lo subas a Git ni lo compartas):
+> La primera vez descarga cerca de 1,5 GB (imágenes de MySQL, Maven y Java, y librerías). Con internet lento puede tardar
+> más de media hora. Si un comando se corta con `no such host`, `timeout` o `Host desconocido`, **repítelo**: lo ya descargado se conserva.
+
+**a) Generar las claves (solo la primera vez).** Crea `Backend/.env`; no lo subas a Git ni lo compartas:
 
 ```powershell
 python scripts/init_env.py
+git status --short .env
 ```
 
-La clave del usuario `admin` queda en `.env` (línea `CHIPZONE_ADMIN_PASSWORD`). Ábrelo en VS Code para verla.
+El segundo comando no debe mostrar nada (Git ignora `.env`). La clave del usuario `admin` está en `.env`, línea
+`CHIPZONE_ADMIN_PASSWORD` (ábrelo con Ctrl + P → `.env`; **no** es `.env.example`, que es solo la plantilla).
 
-**b) Probar con la base de Docker antes de construir la imagen** (la imagen no ejecuta pruebas):
+**b) MySQL en Docker y pruebas contra él.** Ejecuta las líneas una por una:
 
 ```powershell
 docker compose up -d --wait mysql
+docker compose ps
 Get-Content .env | Where-Object { $_ -match '^[A-Z0-9_]+=' } | ForEach-Object { $k, $v = $_ -split '=', 2; Set-Item "env:$k" $v }
+echo $env:DB_USER
 $env:CHIPZONE_TEST_DB_URL = 'jdbc:mysql://127.0.0.1:3307/bd_chipzone_test?serverTimezone=UTC&allowPublicKeyRetrieval=true&useSSL=false'
 .\mvnw.cmd clean verify
 ```
 
-La segunda línea carga `.env` en esa terminal sin mostrar las claves. Esperado: `Tests run: 121` y `BUILD SUCCESS`.
+- `docker compose ps` debe mostrar `chipzone-mysql-1` con `(healthy)`.
+- La línea `Get-Content` carga `.env` **solo en esa terminal** y no muestra nada. `echo $env:DB_USER` debe decir `chipzone_app`.
+- Esperado: `Tests run: 121, Failures: 0` y `BUILD SUCCESS`.
+- Después de esto, para volver a XAMPP usa **otra terminal**: esta quedó apuntando a Docker.
 
-**c) Construir la imagen y levantar todo:**
+**c) Construir la imagen y levantar la aplicación.** Descarga primero las imágenes base (se pueden reintentar por separado):
 
 ```powershell
+docker pull eclipse-temurin:21-jre
+docker pull maven:3.9-eclipse-temurin-21
 docker compose -f compose.yaml -f compose.deploy.yaml up -d --build
-docker compose -f compose.yaml -f compose.deploy.yaml ps
-docker compose -f compose.yaml -f compose.deploy.yaml logs --tail=80 app
 ```
 
-Listo cuando los logs muestran `chipzone disponible en http://localhost:8080`. Panel: <http://localhost:8080/login>
-(usuario `admin`, clave de `.env`). La tienda con Live Server funciona igual que con XAMPP.
+Comprueba, uno por uno:
 
-**d) Detener:**
+```powershell
+docker compose -f compose.yaml -f compose.deploy.yaml ps
+docker compose -f compose.yaml -f compose.deploy.yaml logs --tail=40 app
+docker compose -f compose.yaml -f compose.deploy.yaml exec app id
+```
+
+- `ps`: `chipzone-app-1` en `127.0.0.1:8080->8080/tcp` y `chipzone-mysql-1 (healthy)`.
+- `logs`: Flyway aplica V1 a V8, `chipzone disponible en http://localhost:8080` y `Cuenta 'admin' del panel creada con rol ADMIN.`
+- `id`: `uid=10001` (la aplicación no corre como root). Los avisos `cannot find name for user ID` son normales.
+
+**d) Usar.** Panel: <http://localhost:8080/login> (usuario `admin`, clave de `.env`). La tienda con Live Server funciona igual
+que con XAMPP. La base de Docker es **otra** base: tiene los 53 productos iniciales, no los cambios que hiciste en XAMPP.
+
+**e) Detener y volver a levantar:**
 
 ```powershell
 docker compose -f compose.yaml -f compose.deploy.yaml down
+docker compose -f compose.yaml -f compose.deploy.yaml up -d --wait
 ```
 
-`down` conserva los datos (volumen `chipzone_mysql_data`). **No uses `down -v`**: borra la base de Docker por completo.
+`down` borra los contenedores pero conserva los datos (volumen `chipzone_mysql_data`). Al volver a levantar, la cuenta `admin`
+y los productos siguen ahí. **No uses `down -v`**: borra la base de Docker por completo.
 
 > Si ya habías usado `docker compose` de este proyecto antes, el volumen existente no tiene `bd_chipzone_test`.
 > Para crearlo desde cero (se pierden los datos de Docker, no los de XAMPP): `docker compose down -v` y repite b).
@@ -277,5 +301,10 @@ Termina con `PASS: N comprobaciones`. Con `--xampp` pide la clave del admin sin 
 | `configure DB_USER en .env` (Docker) | Falta `Backend/.env` | `python scripts/init_env.py` |
 | `Access denied ... bd_chipzone_test` (Docker) | El volumen de MySQL se creó antes de este cambio | `docker compose down -v` y repite la sección 8 b) |
 | `smoke.py`: `No se pudo conectar` | El backend no está encendido | Arráncalo y espera `chipzone disponible` |
+| `Access denied for user 'root'@'172.18.0.1' (using password: NO)` | Las pruebas contra Docker se ejecutaron sin cargar `.env` en esa terminal | Ejecuta la línea `Get-Content .env ...` de la sección 8 b) y comprueba `echo $env:DB_USER` |
+| `no such host`, `timeout awaiting response headers`, `Host desconocido` | Se cortó internet o el DNS durante una descarga | Repite el mismo comando. En Maven agrega `-U`: `.\mvnw.cmd -U clean verify` |
+| `failed to resolve reference "docker.io/library/mysql:..."` | Versión de imagen inexistente en `compose.yaml` | Debe decir `image: mysql:8.4` |
+| No puedes entrar con la clave de `.env.example` | Ese archivo es solo la plantilla | Usa la clave de `Backend/.env` |
+| Consola del navegador: `Tracking Prevention blocked access to storage` | Edge bloquea el almacenamiento a librerías de otros dominios (CDN) | No afecta a la tienda; se puede ignorar |
 
 Detalles técnicos (rutas, migraciones, variables y matriz de pruebas): `Backend/README.md`.
