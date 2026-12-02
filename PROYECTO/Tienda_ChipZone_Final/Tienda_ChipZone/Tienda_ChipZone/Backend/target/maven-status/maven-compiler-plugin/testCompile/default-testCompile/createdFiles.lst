@@ -1,9 +1,0 @@
-pe\edu\utp\techlab\controller\ProductoVistaTests.class
-pe\edu\utp\techlab\persistence\ProductoPersistenceIntegrationTests.class
-pe\edu\utp\techlab\persistence\ProductoCrudIntegrationTests.class
-pe\edu\utp\techlab\controller\WebRoutesTests.class
-pe\edu\utp\techlab\dto\ProductoFormDtoTests.class
-pe\edu\utp\techlab\validation\ProductoInputDtoValidationTests.class
-pe\edu\utp\techlab\service\ProductoServiceTests.class
-pe\edu\utp\techlab\validation\ProductoFormDtoValidationTests.class
-pe\edu\utp\techlab\TechLabWebApplicationTests.class
